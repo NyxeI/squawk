@@ -2,6 +2,9 @@
 """Persistent settings in ~/.config/SkyTrack/SkyTrack.conf (QSettings, INI format)."""
 from __future__ import annotations
 
+import os
+from pathlib import Path
+
 from PySide6.QtCore import QSettings
 
 from skytrack.sources import DEFAULT_SOURCE, SOURCES
@@ -70,6 +73,7 @@ class Settings:
     def opensky_credentials(self, v):
         self.q.setValue("opensky/client_id", v[0])
         self.q.setValue("opensky/client_secret", v[1])
+        self.sync()
 
     @property
     def geometry(self):
@@ -80,4 +84,12 @@ class Settings:
         self.q.setValue("window/geometry", v)
 
     def sync(self):
+        """Write to disk and keep the file private: it may hold the OpenSky client secret."""
         self.q.sync()
+        path = Path(self.q.fileName())
+        try:
+            path.parent.chmod(0o700)
+            if path.exists():
+                os.chmod(path, 0o600)
+        except OSError:
+            pass

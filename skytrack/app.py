@@ -11,7 +11,7 @@ import time
 from pathlib import Path
 
 from PySide6.QtCore import QObject, QRunnable, QThreadPool, QTimer, QUrl, Qt, Signal
-from PySide6.QtGui import QIcon, QKeySequence, QShortcut
+from PySide6.QtGui import QDesktopServices, QIcon, QKeySequence, QShortcut
 from PySide6.QtWebChannel import QWebChannel
 from PySide6.QtWebEngineCore import QWebEnginePage, QWebEngineProfile, QWebEngineSettings
 from PySide6.QtWebEngineWidgets import QWebEngineView
@@ -59,9 +59,27 @@ class Job(QRunnable):
 
 # ---------------------------------------------------------------- web page
 class Page(QWebEnginePage):
+    """The map page. Only the local index.html may load in the main frame: the page has the
+    QWebChannel bridge, so remote content must never replace it. Clicked links (e.g. the
+    map attribution) open in the system browser instead."""
+
     def __init__(self, profile, parent=None):
         super().__init__(profile, parent)
         self.js_errors: list[str] = []
+        self.home = QUrl.fromLocalFile(str(WEB / "index.html"))
+
+    def acceptNavigationRequest(self, url, nav_type, is_main_frame):
+        if not is_main_frame:
+            return False  # the map uses no iframes
+        if url.adjusted(QUrl.RemoveFragment | QUrl.RemoveQuery) == self.home:
+            return True
+        if nav_type == QWebEnginePage.NavigationType.NavigationTypeLinkClicked \
+                and url.scheme() in ("http", "https"):
+            QDesktopServices.openUrl(url)
+        return False
+
+    def createWindow(self, _type):
+        return None  # target=_blank links are handled via acceptNavigationRequest / ignored
 
     def javaScriptConsoleMessage(self, level, message, line, source):
         text = f"{Path(source).name or source}:{line}: {message}"
@@ -203,7 +221,7 @@ class MainWindow(QMainWindow):
         self.webview.setPage(self.page)
         self.webview.setContextMenuPolicy(Qt.NoContextMenu)
         self.setCentralWidget(self.webview)
-        self.webview.load(QUrl.fromLocalFile(str(WEB / "index.html")))
+        self.webview.load(self.page.home)
 
     def js(self, code: str):
         if self.js_ready:
