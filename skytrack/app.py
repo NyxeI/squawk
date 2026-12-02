@@ -49,12 +49,19 @@ class Job(QRunnable):
         try:
             result = self.fn()
         except SourceError as e:
-            self.signals.failed.emit(e)
+            self._emit(self.signals.failed, e)
         except Exception as e:  # never let a worker die silently
             log.exception("worker failed")
-            self.signals.failed.emit(SourceError(f"{type(e).__name__}: {e}"))
+            self._emit(self.signals.failed, SourceError(f"{type(e).__name__}: {e}"))
         else:
-            self.signals.done.emit(result)
+            self._emit(self.signals.done, result)
+
+    @staticmethod
+    def _emit(signal, value):
+        try:
+            signal.emit(value)
+        except RuntimeError:  # window already closed while the request was running
+            pass
 
 
 # ---------------------------------------------------------------- web page

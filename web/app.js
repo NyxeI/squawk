@@ -64,6 +64,13 @@ const App = (() => {
     trailLine = L.polyline([], {color: "#d6336c", weight: 2.5, opacity: .85, interactive: false}).addTo(map);
 
     map.on("moveend", () => { clearTimeout(debounce); debounce = setTimeout(sendView, 500); });
+    const zoomClass = () => {
+      const z = map.getZoom(), c = map.getContainer().classList;
+      c.toggle("z-far", z <= 6);
+      c.toggle("z-mid", z === 7);
+    };
+    map.on("zoomend", zoomClass);
+    zoomClass();
     map.on("click", () => deselect());
     document.addEventListener("keydown", (e) => { if (e.key === "Escape") deselect(); });
     $("panel-close").addEventListener("click", () => deselect());
@@ -220,7 +227,7 @@ const App = (() => {
     $("p-sub").textContent = [d.reg, d.type].filter(Boolean).join(" · ") || "Unknown aircraft";
     const age = Math.max(0, (Date.now() - e.lastSeen) / 1000);
     const badges = [];
-    if (d.emergency) badges.push(`<span class="emerg">EMERGENCY${SQUAWK_NAMES[d.squawk] ? " · " + SQUAWK_NAMES[d.squawk] : ""}</span>`);
+    if (d.emergency) badges.push(`<span class="emerg">${(SQUAWK_NAMES[d.squawk] || "emergency").toUpperCase()}</span>`);
     if (d.military) badges.push('<span class="mil">MILITARY</span>');
     if (d.on_ground) badges.push('<span class="gnd">ON GROUND</span>');
     if (age > STALE_AFTER_MS / 1000) badges.push('<span class="stale">STALE</span>');
@@ -298,5 +305,7 @@ const App = (() => {
     window.addEventListener("load", () => init({center: [50.04, 8.56], zoom: 8, version: "dev"}));
   }
 
-  return {init, update, focus, select, deselect, setError, toast, stats};
+  // _debug is for automated tests only (tests/ and manual profiling).
+  return {init, update, focus, select, deselect, setError, toast, stats,
+          _debug: () => ({map, store, trailLine})};
 })();

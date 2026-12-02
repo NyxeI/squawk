@@ -49,6 +49,7 @@ class _Track:
         lat, lon = _offset(self.c[0], self.c[1], self.r * math.cos(ang), self.r * math.sin(ang))
         a = dict(self.base)
         a["lat"], a["lon"] = round(lat, 6), round(lon, 6)
+        a["seen_s"] = 0.0  # positions are computed live, so always fresh
         if self.gs > 0:
             a["track_deg"] = round((math.degrees(ang) + 90 * self.dir) % 360, 1)
         return a
@@ -87,8 +88,9 @@ def _synthetic(n: int, rng: random.Random) -> list[dict]:
             "squawk": squawk, "emergency": False, "military": rng.random() < 0.03,
             "category": cat, "seen_s": 0.0, "source": "mock",
         })
-    if out:  # one guaranteed emergency for testing the highlight
-        out[0].update(callsign="MAYDAY1", squawk="7700", emergency=True)
+    if out:  # one guaranteed airborne emergency for testing the highlight
+        out[0].update(callsign="MAYDAY1", squawk="7700", emergency=True, on_ground=False,
+                      category="A3", type="A320", alt_ft=9000, gs_kt=280.0, vrate_fpm=-1500)
     return out
 
 

@@ -17,8 +17,10 @@ ICONS="$DATA/icons/hicolor/scalable/apps"
 PY="${PYTHON:-python3}"
 
 if [[ "${1:-}" == "--uninstall" ]]; then
-  rm -rf "$PREFIX" "$BIN/skytrack" "$APPS/skytrack.desktop" "$ICONS/skytrack.svg"
-  command -v update-desktop-database >/dev/null && update-desktop-database "$APPS" || true
+  # program, launcher, menu entry, plus the web engine profile and tile cache
+  rm -rf "$PREFIX" "$BIN/skytrack" "$APPS/skytrack.desktop" "$ICONS/skytrack.svg" \
+         "$DATA/SkyTrack" "${XDG_CACHE_HOME:-$HOME/.cache}/SkyTrack"
+  [[ -d "$APPS" ]] && command -v update-desktop-database >/dev/null && update-desktop-database "$APPS" || true
   echo "SkyTrack removed. Settings remain in ~/.config/SkyTrack/."
   exit 0
 fi
@@ -63,7 +65,8 @@ mkdir -p "$APPS" "$ICONS"
 sed "s|^Exec=.*|Exec=$BIN/skytrack|" "$SRC/packaging/skytrack.desktop" > "$APPS/skytrack.desktop"
 cp "$SRC/packaging/skytrack.svg" "$ICONS/skytrack.svg"
 command -v update-desktop-database >/dev/null && update-desktop-database "$APPS" || true
-command -v gtk-update-icon-cache >/dev/null && gtk-update-icon-cache -q "$DATA/icons/hicolor" || true
+[[ -f "$DATA/icons/hicolor/index.theme" ]] && command -v gtk-update-icon-cache >/dev/null \
+  && gtk-update-icon-cache -q "$DATA/icons/hicolor" || true
 
 echo "Done. Start SkyTrack from your app menu or run: skytrack"
 case ":$PATH:" in *":$BIN:"*) ;; *) echo "Note: $BIN is not on your PATH." ;; esac

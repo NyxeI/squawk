@@ -6,6 +6,6 @@ Comment=Live aircraft on a map from free ADS-B sources
 Exec=skytrack
 Icon=skytrack
 Terminal=false
-Categories=Network;Geography;Education;
+Categories=Utility;Maps;
 Keywords=flight;aircraft;ADS-B;radar;plane;tracker;
 StartupWMClass=skytrack

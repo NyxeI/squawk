@@ -80,7 +80,9 @@ def http_request(method: str, url: str, name: str, limiter: RateLimiter | None =
     if resp.status_code >= 400:
         detail = ""
         try:
-            detail = str(resp.json().get("error", ""))[:120]
+            detail = str(resp.json().get("error", "")).strip()
+            if len(detail) > 120:
+                detail = detail[:117].rsplit(" ", 1)[0] + "…"
         except Exception:
             pass
         msg = f"{name}: HTTP {resp.status_code}" + (f" — {detail}" if detail else "")

@@ -74,6 +74,10 @@ pytest                     # parser, backoff, rate limiter, mock, offscreen smok
 The smoke test starts the app with `QT_QPA_PLATFORM=offscreen --mock`, waits 5 s, takes a
 screenshot, and fails on any JavaScript console error.
 
+`tools/ui_checks.py` drives the real app offscreen for longer end-to-end checks: clicking,
+search and Esc (`interaction`), a simulated outage (`outage`), 2,000 aircraft (`perf`), and a
+real source (`live adsb.lol`). The usage is in the file header.
+
 Layout: `skytrack/` (Qt app, poller, sources), `web/` (Leaflet map UI), `tests/`,
 `packaging/`.
 
