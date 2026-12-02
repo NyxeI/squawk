@@ -1,8 +1,8 @@
 # SPDX-License-Identifier: GPL-3.0-only
-from skytrack.sources.adsbx_v2 import (ADSB_FI, ADSB_LOL, AIRPLANES_LIVE, ADSBLolTrace,
+from squawk.sources.adsbx_v2 import (ADSB_FI, ADSB_LOL, AIRPLANES_LIVE, ADSBLolTrace,
                                        ADSBXSource)
-from skytrack.sources.base import Source, SourceError
-from skytrack.sources.opensky import OpenSkySource
+from squawk.sources.base import Source, SourceError
+from squawk.sources.opensky import OpenSkySource
 
 # key -> display name; order is the order in the source selector
 SOURCES = {

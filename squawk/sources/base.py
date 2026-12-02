@@ -9,7 +9,7 @@ from abc import ABC, abstractmethod
 
 import requests
 
-from skytrack import HTTP_TIMEOUT_S, USER_AGENT
+from squawk import HTTP_TIMEOUT_S, USER_AGENT
 
 EMERGENCY_SQUAWKS = {"7500", "7600", "7700"}
 MAX_RADIUS_NM = 250

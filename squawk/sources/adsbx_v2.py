@@ -7,7 +7,7 @@ import re
 from dataclasses import dataclass
 from urllib.parse import quote
 
-from skytrack.sources.base import (EMERGENCY_SQUAWKS, MAX_RADIUS_NM, Quota, RateLimiter,
+from squawk.sources.base import (EMERGENCY_SQUAWKS, MAX_RADIUS_NM, Quota, RateLimiter,
                                    Source, http_request)
 
 
@@ -142,7 +142,7 @@ class ADSBXConfig:
 ADSB_LOL = ADSBXConfig(
     "adsb.lol", "adsb.lol", "https://api.adsb.lol",
     "/v2/lat/{lat}/lon/{lon}/dist/{nm}", "/v2/hex/{q}", "/v2/callsign/{q}", "/v2/reg/{q}", 1.0,
-    notice="adsb.lol: 500 requests/day per IP without an API key — SkyTrack slows the refresh "
+    notice="adsb.lol: 500 requests/day per IP without an API key — Squawk slows the refresh "
            "to make the quota last. A free key (Settings…) raises it to 1,000–7,200/day.")
 AIRPLANES_LIVE = ADSBXConfig(
     "airplanes.live", "airplanes.live", "https://api.airplanes.live/v2",

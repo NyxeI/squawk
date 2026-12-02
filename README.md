@@ -1,4 +1,4 @@
-# SkyTrack
+# Squawk
 
 A native Linux desktop app that shows live aircraft on a map. It uses only free, community
 ADS-B data and needs no API keys.
@@ -23,17 +23,17 @@ Requirements: Python 3.10+, and an X11 or Wayland desktop.
 ./install.sh --uninstall
 ```
 
-`install.sh` creates a virtualenv in `~/.local/share/skytrack`. If your system already
+`install.sh` creates a virtualenv in `~/.local/share/squawk`. If your system already
 provides PySide6 with QtWebEngine (on Arch: `pacman -S pyside6 qt6-webengine`), the venv
 reuses it. Otherwise PySide6 is installed from PyPI. The launcher goes to
-`~/.local/bin/skytrack`.
+`~/.local/bin/squawk`.
 
 ### Running from the source tree
 
 ```sh
-python -m skytrack           # live data (default source: adsb.fi)
-python -m skytrack --mock    # offline, simulated traffic around Frankfurt
-python -m skytrack --help
+python -m squawk           # live data (default source: adsb.fi)
+python -m squawk --mock    # offline, simulated traffic around Frankfurt
+python -m squawk --help
 ```
 
 Mock options: `--mock-count 2000` (load test) and `--mock-outage 20:60` (simulate a
@@ -44,7 +44,7 @@ network outage from 20 s to 60 s after launch).
 On some GPUs and drivers the QtWebEngine view stays blank. Disable GPU acceleration:
 
 ```sh
-QTWEBENGINE_CHROMIUM_FLAGS="--disable-gpu" skytrack
+QTWEBENGINE_CHROMIUM_FLAGS="--disable-gpu" squawk
 ```
 
 ## Data sources
@@ -52,9 +52,9 @@ QTWEBENGINE_CHROMIUM_FLAGS="--disable-gpu" skytrack
 | Source | Notes |
 |---|---|
 | **adsb.fi** (default) | Free open-data API, 1 request/s, no daily cap. Non-commercial use. |
-| **adsb.lol** | Without a key: **500 requests/day per IP**. SkyTrack reads the remaining quota from the server and slows the refresh so the quota lasts until it resets; the status bar shows the quota and the slower interval. A free API key (enter it under *Settings…*) raises the limit to 1,000/day, or 7,200/day if you feed data to adsb.lol. See https://www.adsb.lol/docs/. |
+| **adsb.lol** | Without a key: **500 requests/day per IP**. Squawk reads the remaining quota from the server and slows the refresh so the quota lasts until it resets; the status bar shows the quota and the slower interval. A free API key (enter it under *Settings…*) raises the limit to 1,000/day, or 7,200/day if you feed data to adsb.lol. See https://www.adsb.lol/docs/. |
 | **airplanes.live** | Non-commercial, **1 request/s**. In December 2026 the API answered unregistered clients with HTTP 403 and asked projects to contact them first. |
-| **OpenSky Network** | Anonymous: 400 credits/day, 10 s resolution, minimum interval 30 s. For 4,000 credits/day, create an API client on opensky-network.org and enter its client ID and secret under *Settings…*. They are stored in plain text in `~/.config/SkyTrack/SkyTrack.ini`, which only you can read. |
+| **OpenSky Network** | Anonymous: 400 credits/day, 10 s resolution, minimum interval 30 s. For 4,000 credits/day, create an API client on opensky-network.org and enter its client ID and secret under *Settings…*. They are stored in plain text in `~/.config/Squawk/Squawk.ini`, which only you can read. |
 
 **Flight history:** for adsb.fi, adsb.lol and airplanes.live, the path comes from adsb.lol's
 trace API, the only public one of the three. Each selected aircraft costs one request from
@@ -63,7 +63,7 @@ OpenSky's `/tracks` endpoint, which uses OpenSky credits. On anonymous OpenSky i
 to 10 s to appear.
 
 The default refresh interval is 5 s. The minimum is 2 s for the ADSBx-style sources and 30 s
-for anonymous OpenSky. On HTTP 429, timeouts or network errors, SkyTrack backs off
+for anonymous OpenSky. On HTTP 429, timeouts or network errors, Squawk backs off
 exponentially (×2, at most 60 s, or longer if the server asks), keeps the last data on the
 map, greys it out after 30 s, and recovers on its own.
 
@@ -85,7 +85,7 @@ screenshot, and fails on any JavaScript console error.
 search and Esc (`interaction`), a simulated outage (`outage`), 2,000 aircraft (`perf`), and a
 real source (`live adsb.lol`). The usage is in the file header.
 
-Layout: `skytrack/` (Qt app, poller, sources), `web/` (Leaflet map UI), `tests/`,
+Layout: `squawk/` (Qt app, poller, sources), `web/` (Leaflet map UI), `tests/`,
 `packaging/`.
 
 ## License

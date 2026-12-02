@@ -18,17 +18,17 @@ from PySide6.QtWebEngineWidgets import QWebEngineView
 from PySide6.QtWidgets import (QApplication, QComboBox, QDialog, QDialogButtonBox, QFormLayout,
                                QLabel, QLineEdit, QMainWindow, QSizePolicy, QSpinBox, QToolBar, QWidget)
 
-from skytrack import USER_AGENT, __version__
-from skytrack.backoff import Backoff, quota_interval
-from skytrack.bridge import Bridge
-from skytrack.settings import Settings
-from skytrack.sources import SOURCES, Source, SourceError, make_source
-from skytrack.sources.mock import MockSource
+from squawk import USER_AGENT, __version__
+from squawk.backoff import Backoff, quota_interval
+from squawk.bridge import Bridge
+from squawk.settings import Settings
+from squawk.sources import SOURCES, Source, SourceError, make_source
+from squawk.sources.mock import MockSource
 
-log = logging.getLogger("skytrack")
+log = logging.getLogger("squawk")
 ROOT = Path(__file__).resolve().parent.parent
 WEB = ROOT / "web"
-ICON = ROOT / "packaging" / "skytrack.svg"
+ICON = ROOT / "packaging" / "squawk.svg"
 
 
 # ---------------------------------------------------------------- background jobs
@@ -101,7 +101,7 @@ class Page(QWebEnginePage):
 class SettingsDialog(QDialog):
     def __init__(self, settings: Settings, parent=None):
         super().__init__(parent)
-        self.setWindowTitle("SkyTrack settings")
+        self.setWindowTitle("Squawk settings")
         form = QFormLayout(self)
         self.lolkey = QLineEdit(settings.adsblol_key)
         self.lolkey.setEchoMode(QLineEdit.Password)
@@ -142,7 +142,7 @@ class MainWindow(QMainWindow):
         self.args = args
         self.settings = Settings()
         self.mock = args.mock
-        self.setWindowTitle("SkyTrack")
+        self.setWindowTitle("Squawk")
         if ICON.exists():
             self.setWindowIcon(QIcon(str(ICON)))
 
@@ -224,7 +224,7 @@ class MainWindow(QMainWindow):
             self.resize(1280, 800)
 
     def _build_web(self):
-        self.profile = QWebEngineProfile("SkyTrack", self)  # persistent tile cache
+        self.profile = QWebEngineProfile("Squawk", self)  # persistent tile cache
         self.profile.setHttpUserAgent(USER_AGENT)
         self.page = Page(self.profile, self)
         s = self.page.settings()
@@ -496,8 +496,8 @@ def _outage(v: str):
 
 
 def parse_args(argv=None):
-    p = argparse.ArgumentParser(prog="skytrack", description="Live ADS-B flight tracker")
-    p.add_argument("--version", action="version", version=f"SkyTrack {__version__}")
+    p = argparse.ArgumentParser(prog="squawk", description="Live ADS-B flight tracker")
+    p.add_argument("--version", action="version", version=f"Squawk {__version__}")
     p.add_argument("--mock", action="store_true", help="offline mode with simulated traffic")
     p.add_argument("--mock-count", type=int, default=300, metavar="N",
                    help="number of simulated aircraft (default 300)")
@@ -516,10 +516,10 @@ def main(argv=None) -> int:
                         format="%(levelname)s %(name)s: %(message)s")
     QApplication.setAttribute(Qt.AA_ShareOpenGLContexts)
     app = QApplication(sys.argv[:1])
-    app.setApplicationName("SkyTrack")
-    app.setOrganizationName("SkyTrack")
+    app.setApplicationName("Squawk")
+    app.setOrganizationName("Squawk")
     app.setApplicationVersion(__version__)
-    app.setDesktopFileName("skytrack")
+    app.setDesktopFileName("squawk")
     win = MainWindow(args)
     win.show()
     return app.exec()

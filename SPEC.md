@@ -1,5 +1,9 @@
 # SkyTrack — Linux Flight Tracker (Design Spec)
 
+> **Note (2026-12-02):** the project was renamed from *SkyTrack* to **Squawk**. This brief is
+> kept as originally written; paths like `skytrack/` are now `squawk/`. See `STATUS.md` for
+> where the implementation differs from this spec.
+
 > Hand this file to Claude Code as the project brief. Build in the milestone order in §11.
 > Do not add paid APIs or API keys as hard requirements.
 

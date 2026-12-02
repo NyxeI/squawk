@@ -1,22 +1,37 @@
 # SPDX-License-Identifier: GPL-3.0-only
-"""Persistent settings in ~/.config/SkyTrack/SkyTrack.ini (QSettings, INI format)."""
+"""Persistent settings in ~/.config/Squawk/Squawk.ini (QSettings, INI format)."""
 from __future__ import annotations
 
 import os
+import shutil
 from pathlib import Path
 
 from PySide6.QtCore import QSettings
 
-from skytrack.sources import DEFAULT_SOURCE, SOURCES
+from squawk.sources import DEFAULT_SOURCE, SOURCES
 
 DEFAULT_VIEW = (50.0379, 8.5622, 8)  # Frankfurt
 
 
 class Settings:
     def __init__(self, qsettings: QSettings | None = None):
-        self.q = qsettings or QSettings(QSettings.IniFormat, QSettings.UserScope,
-                                        "SkyTrack", "SkyTrack")
+        self.q = qsettings or self._open()
         self._protect()
+
+    @staticmethod
+    def _open() -> QSettings:
+        q = QSettings(QSettings.IniFormat, QSettings.UserScope, "Squawk", "Squawk")
+        new = Path(q.fileName())
+        # The app was called "SkyTrack" until 2026-12-02: take over its settings once.
+        old = new.parent.parent / "SkyTrack" / "SkyTrack.ini"
+        if not new.exists() and old.is_file():
+            try:
+                new.parent.mkdir(parents=True, exist_ok=True)
+                shutil.copyfile(old, new)
+                q = QSettings(QSettings.IniFormat, QSettings.UserScope, "Squawk", "Squawk")
+            except OSError:
+                pass
+        return q
 
     def _protect(self):
         """Keep the file private (it may hold the OpenSky client secret). Creating it 0600

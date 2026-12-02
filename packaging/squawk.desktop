@@ -1,11 +1,11 @@
 [Desktop Entry]
 Type=Application
-Name=SkyTrack
+Name=Squawk
 GenericName=Flight Tracker
 Comment=Live aircraft on a map from free ADS-B sources
-Exec=skytrack
-Icon=skytrack
+Exec=squawk
+Icon=squawk
 Terminal=false
 Categories=Utility;Maps;
 Keywords=flight;aircraft;ADS-B;radar;plane;tracker;
-StartupWMClass=skytrack
+StartupWMClass=squawk

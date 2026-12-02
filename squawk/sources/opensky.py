@@ -6,7 +6,7 @@ import math
 import threading
 import time
 
-from skytrack.sources.base import (EMERGENCY_SQUAWKS, MAX_RADIUS_NM, Quota, RateLimiter,
+from squawk.sources.base import (EMERGENCY_SQUAWKS, MAX_RADIUS_NM, Quota, RateLimiter,
                                    Source, SourceError, http_request)
 
 API = "https://opensky-network.org/api"

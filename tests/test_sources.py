@@ -4,11 +4,11 @@ from pathlib import Path
 
 import pytest
 
-from skytrack.backoff import Backoff
-from skytrack.sources.adsbx_v2 import ADSB_FI, ADSB_LOL, AIRPLANES_LIVE, ADSBXSource, parse_adsbx
-from skytrack.sources.base import RateLimiter, classify_query
-from skytrack.sources.mock import MockSource, distance_nm
-from skytrack.sources.opensky import clamp_bbox, parse_opensky
+from squawk.backoff import Backoff
+from squawk.sources.adsbx_v2 import ADSB_FI, ADSB_LOL, AIRPLANES_LIVE, ADSBXSource, parse_adsbx
+from squawk.sources.base import RateLimiter, classify_query
+from squawk.sources.mock import MockSource, distance_nm
+from squawk.sources.opensky import clamp_bbox, parse_opensky
 
 FX = Path(__file__).parent / "fixtures"
 KEYS = {"hex", "callsign", "reg", "type", "desc", "operator", "lat", "lon", "alt_ft",
@@ -135,12 +135,12 @@ def test_backoff():
 def test_rate_limiter(monkeypatch):
     clock = [100.0]
     sleeps = []
-    monkeypatch.setattr("skytrack.sources.base.time.monotonic", lambda: clock[0])
+    monkeypatch.setattr("squawk.sources.base.time.monotonic", lambda: clock[0])
 
     def fake_sleep(s):
         sleeps.append(s)
         clock[0] += s
-    monkeypatch.setattr("skytrack.sources.base.time.sleep", fake_sleep)
+    monkeypatch.setattr("squawk.sources.base.time.sleep", fake_sleep)
     rl = RateLimiter(1.0)
     rl.wait()
     clock[0] += 0.3
@@ -168,10 +168,10 @@ def test_mock_moves_and_filters():
 
 
 # ------------------------------------------------------------------ history + quota
-from skytrack.backoff import quota_interval  # noqa: E402
-from skytrack.sources.adsbx_v2 import parse_readsb_trace  # noqa: E402
-from skytrack.sources.base import Quota  # noqa: E402
-from skytrack.sources.opensky import parse_opensky_track  # noqa: E402
+from squawk.backoff import quota_interval  # noqa: E402
+from squawk.sources.adsbx_v2 import parse_readsb_trace  # noqa: E402
+from squawk.sources.base import Quota  # noqa: E402
+from squawk.sources.opensky import parse_opensky_track  # noqa: E402
 
 
 def test_readsb_trace_current_leg_only():
@@ -208,7 +208,7 @@ def test_opensky_track():
 
 
 def test_quota_headers(monkeypatch):
-    monkeypatch.setattr("skytrack.sources.base.time.monotonic", lambda: 100.0)
+    monkeypatch.setattr("squawk.sources.base.time.monotonic", lambda: 100.0)
     q = Quota()
     q.update({"x-ratelimit-limit": "500, 500;w=86400", "x-ratelimit-remaining": "452",
               "x-ratelimit-reset": "18318"})

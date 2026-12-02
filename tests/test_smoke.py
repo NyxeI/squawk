@@ -20,7 +20,7 @@ def test_smoke_offscreen(tmp_path):
                XDG_CONFIG_HOME=str(tmp_path / "config"),  # don't touch real settings
                XDG_DATA_HOME=str(tmp_path / "data"))
     proc = subprocess.run(
-        [sys.executable, "-m", "skytrack", "--mock", "--smoke-test", "5", "--screenshot", str(shot)],
+        [sys.executable, "-m", "squawk", "--mock", "--smoke-test", "5", "--screenshot", str(shot)],
         cwd=ROOT, env=env, capture_output=True, text=True, timeout=90)
     lines = [l for l in proc.stdout.splitlines() if l.startswith("{")]
     assert lines, f"no result line\nstdout:{proc.stdout}\nstderr:{proc.stderr[-3000:]}"

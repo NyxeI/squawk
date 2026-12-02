@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: GPL-3.0-only
-// SkyTrack map front-end. Python calls App.* via runJavaScript; JS calls Python via the
+// Squawk map front-end. Python calls App.* via runJavaScript; JS calls Python via the
 // QWebChannel object `bridge`.
 "use strict";
 
@@ -59,7 +59,7 @@ const App = (() => {
       maxZoom: 19,
       attribution: '&copy; <a href="https://www.openstreetmap.org/copyright">OpenStreetMap</a> contributors',
     }).addTo(map);
-    map.attributionControl.setPrefix(`SkyTrack ${esc(cfg.version)} · Leaflet`);
+    map.attributionControl.setPrefix(`Squawk ${esc(cfg.version)} · Leaflet`);
     layer = L.layerGroup().addTo(map);
     trailLine = L.polyline([], {color: "#d6336c", weight: 2.5, opacity: .85, interactive: false}).addTo(map);
 

@@ -8,8 +8,8 @@ import random
 import time
 from pathlib import Path
 
-from skytrack.sources.adsbx_v2 import parse_adsbx
-from skytrack.sources.base import EMERGENCY_SQUAWKS, Source, SourceError
+from squawk.sources.adsbx_v2 import parse_adsbx
+from squawk.sources.base import EMERGENCY_SQUAWKS, Source, SourceError
 
 FIXTURES = Path(__file__).resolve().parents[2] / "tests" / "fixtures"
 CENTER = (50.0379, 8.5622)  # Frankfurt airport

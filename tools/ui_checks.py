@@ -17,7 +17,7 @@ QApplication.setAttribute(Qt.AA_ShareOpenGLContexts)
 app = QApplication(sys.argv[:1])
 from PySide6.QtTest import QTest  # noqa: E402
 
-from skytrack.app import MainWindow, parse_args  # noqa: E402
+from squawk.app import MainWindow, parse_args  # noqa: E402
 
 mode = sys.argv[1]
 SHOTS = sys.argv[-1]
