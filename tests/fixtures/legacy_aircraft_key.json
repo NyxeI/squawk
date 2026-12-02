@@ -1,0 +1,3 @@
+{"now": 1796216678.0, "aircraft": [
+  {"hex": "4b906c", "flight": "PGT95RT ", "r": "TC-DCL", "t": "A320", "alt_baro": 35000, "gs": 465.0, "track": 113.31, "lat": 49.84, "lon": 7.86, "baro_rate": 0, "squawk": "4721", "emergency": "none", "category": "A3", "seen": 0.9}
+]}

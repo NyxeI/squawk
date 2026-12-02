@@ -1,0 +1,9 @@
+{"now": 1796216678.0,
+ "ac": [
+  {"hex": "3C6444", "flight": "DLH9AB  ", "r": "D-AIBD", "t": "A319", "alt_baro": "ground", "gs": 12.3, "track": 250.1, "lat": 50.04, "lon": 8.55, "seen_pos": 1.2, "category": "A3"},
+  {"hex": "ae1234", "flight": "RCH123", "t": "C17", "alt_baro": 31000, "gs": 440, "true_heading": 0.0, "lat": 50.5, "lon": 8.0, "dbFlags": 1, "squawk": "7700", "emergency": "general", "category": "A5"},
+  {"hex": "4ca123", "alt_geom": 12000, "geom_rate": -640, "lat": 49.9, "lon": 8.9, "seen": 3.0},
+  {"hex": "~2a0b00", "type": "tisb_other", "alt_baro": 3500, "lat": 50.1, "lon": 8.7},
+  {"hex": "400abc", "flight": "NOPOS1", "alt_baro": 20000, "gs": 300},
+  {"hex": "4b1abc", "flight": "        ", "squawk": "7600", "emergency": "none", "alt_baro": 9000, "lat": 47.4, "lon": 8.5}
+ ]}

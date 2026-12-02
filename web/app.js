@@ -1,0 +1,302 @@
+// SPDX-License-Identifier: GPL-3.0-only
+// SkyTrack map front-end. Python calls App.* via runJavaScript; JS calls Python via the
+// QWebChannel object `bridge`.
+"use strict";
+
+const App = (() => {
+  const MAX_RADIUS_NM = 250;
+  const PRUNE_AFTER_MS = 60_000;  // relative to the last successful update
+  const STALE_AFTER_MS = 30_000;  // wall clock: grey out
+  const TRAIL_MAX = 500;
+  const NM = 1852;
+
+  let map = null, bridge = null, layer = null, trailLine = null;
+  let selected = null, lastSuccess = 0, debounce = null;
+  const store = new Map();  // hex -> {d, marker, rot, el, shape, color, trail, lastSeen}
+
+  // ------------------------------------------------------------ helpers
+  const $ = (id) => document.getElementById(id);
+  const fmt = (n, d = 0) => n.toLocaleString("en-US", {maximumFractionDigits: d, minimumFractionDigits: d});
+  const esc = (s) => String(s).replace(/[&<>"']/g, (c) => ({"&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;"}[c]));
+
+  function shapeFor(d) {
+    const c = d.category || "";
+    if (c === "C1" || c === "C2") return "ground";
+    if (c === "A7") return "heli";
+    if (c === "A5" || c === "A4") return "heavy";
+    if (c === "A1" || c === "A2" || c === "B1" || c === "B4") return "light";
+    return "jet";
+  }
+  const SIZES = {heavy: 30, jet: 24, light: 21, heli: 24, ground: 12};
+
+  // Continuous altitude scale: orange (0 ft) -> yellow -> green -> blue -> purple (40k+)
+  const STOPS = [[0, [255, 130, 0]], [4000, [230, 200, 0]], [10000, [40, 180, 70]],
+                 [25000, [30, 130, 230]], [40000, [150, 60, 220]]];
+  const colorCache = new Map();
+  function altColor(d) {
+    if (d.on_ground) return "#8a8f94";
+    if (d.alt_ft == null) return "#b0b5ba";
+    const a = Math.max(0, Math.min(40000, Math.round(d.alt_ft / 250) * 250));
+    let c = colorCache.get(a);
+    if (c) return c;
+    let i = 1;
+    while (i < STOPS.length - 1 && a > STOPS[i][0]) i++;
+    const [a0, c0] = STOPS[i - 1], [a1, c1] = STOPS[i];
+    const t = Math.max(0, Math.min(1, (a - a0) / (a1 - a0)));
+    c = `rgb(${c0.map((v, k) => Math.round(v + (c1[k] - v) * t)).join(",")})`;
+    colorCache.set(a, c);
+    return c;
+  }
+
+  const label = (d) => d.callsign || d.reg || d.hex.toUpperCase();
+
+  // ------------------------------------------------------------ init / view
+  function init(cfg) {
+    map = L.map("map", {zoomControl: true, worldCopyJump: true, minZoom: 2, maxZoom: 18,
+                        preferCanvas: true})
+      .setView(cfg.center, cfg.zoom);
+    L.tileLayer("https://tile.openstreetmap.org/{z}/{x}/{y}.png", {
+      maxZoom: 19,
+      attribution: '&copy; <a href="https://www.openstreetmap.org/copyright">OpenStreetMap</a> contributors',
+    }).addTo(map);
+    map.attributionControl.setPrefix(`SkyTrack ${esc(cfg.version)} · Leaflet`);
+    layer = L.layerGroup().addTo(map);
+    trailLine = L.polyline([], {color: "#d6336c", weight: 2.5, opacity: .85, interactive: false}).addTo(map);
+
+    map.on("moveend", () => { clearTimeout(debounce); debounce = setTimeout(sendView, 500); });
+    map.on("click", () => deselect());
+    document.addEventListener("keydown", (e) => { if (e.key === "Escape") deselect(); });
+    $("panel-close").addEventListener("click", () => deselect());
+    $("panel-toggle").addEventListener("click", () => {
+      const p = $("panel");
+      p.classList.toggle("collapsed");
+      $("panel-toggle").textContent = p.classList.contains("collapsed") ? "‹" : "›";
+    });
+    setInterval(tick, 1000);
+    sendView();
+  }
+
+  function sendView() {
+    const b = map.getBounds(), c = map.getCenter();
+    const radius = map.distance(b.getSouthWest(), b.getNorthEast()) / 2 / NM;
+    const capped = radius > MAX_RADIUS_NM;
+    const clampLon = (x) => Math.max(-180, Math.min(180, x));
+    const lon = ((c.lng + 540) % 360) - 180;  // wrap after worldCopyJump
+    const v = {lat: c.lat, lon, zoom: map.getZoom(), radius_nm: Math.min(radius, MAX_RADIUS_NM), capped,
+               bbox: [b.getSouth(), clampLon(b.getWest()), b.getNorth(), clampLon(b.getEast())]};
+    const n = $("notice");
+    if (capped) { n.textContent = "Zoomed out — showing 250 nm around center"; n.hidden = false; n.classList.remove("error"); }
+    else if (!n.classList.contains("error")) n.hidden = true;
+    if (bridge) bridge.onViewChanged(JSON.stringify(v));
+  }
+
+  // ------------------------------------------------------------ data updates
+  function makeIcon(shape) {
+    const s = SIZES[shape];
+    return L.divIcon({className: "ac", iconSize: [s, s],
+                      html: `<div class="rot"><svg><use href="#s-${shape}"/></svg></div>`});
+  }
+
+  function refreshRefs(e) {
+    e.el = e.marker.getElement();
+    e.rot = e.el.firstChild;
+    e.svg = e.rot.firstChild;
+    e.color = e.rotation = null;
+  }
+
+  function render(e) {
+    const d = e.d;
+    const shape = shapeFor(d);
+    if (shape !== e.shape) {
+      e.shape = shape;
+      e.marker.setIcon(makeIcon(shape));
+      refreshRefs(e);
+      e.el.classList.toggle("sel", selected === d.hex);
+    }
+    const color = altColor(d);
+    if (color !== e.color) { e.svg.style.color = color; e.color = color; }
+    const rot = Math.round(d.track_deg ?? 0);
+    if (rot !== e.rotation) { e.rot.style.transform = `rotate(${rot}deg)`; e.rotation = rot; }
+    if (d.emergency !== e.emerg) {
+      e.emerg = d.emergency;
+      e.el.classList.toggle("emerg", !!d.emergency);
+      e.marker.setZIndexOffset(d.emergency ? 5000 : 0);
+    }
+    const lbl = label(d);
+    if (lbl !== e.label) { e.marker.setTooltipContent(esc(lbl)); e.label = lbl; }
+  }
+
+  function update(payload) {
+    const now = Date.now();
+    for (const d of payload.aircraft) {
+      const seen = now - (d.seen_s || 0) * 1000;
+      let e = store.get(d.hex);
+      if (!e) {
+        const marker = L.marker([d.lat, d.lon], {icon: makeIcon(shapeFor(d)), keyboard: false})
+          .bindTooltip(esc(label(d)), {direction: "top", offset: [0, -10], className: "ac-tip"})
+          .on("click", (ev) => { L.DomEvent.stopPropagation(ev); select(d.hex); });
+        marker.addTo(layer);
+        e = {d, marker, shape: shapeFor(d), label: label(d), trail: [[d.lat, d.lon]], lastSeen: seen};
+        refreshRefs(e);
+        store.set(d.hex, e);
+      } else {
+        if (seen < e.lastSeen) continue;  // older than what we have (e.g. other source)
+        const last = e.trail[e.trail.length - 1];
+        if (last[0] !== d.lat || last[1] !== d.lon) {
+          e.trail.push([d.lat, d.lon]);
+          if (e.trail.length > TRAIL_MAX) e.trail.shift();
+          e.marker.setLatLng([d.lat, d.lon]);
+        }
+        e.d = d;
+        e.lastSeen = seen;
+      }
+      if (e.el.classList.contains("stale")) e.el.classList.remove("stale");
+      render(e);
+    }
+    if (!payload.merge) {
+      lastSuccess = now;
+      setError(null);
+      for (const [hex, e] of store) {
+        if (lastSuccess - e.lastSeen > PRUNE_AFTER_MS) {
+          layer.removeLayer(e.marker);
+          store.delete(hex);
+          if (hex === selected) deselect();
+        }
+      }
+    }
+    if (selected && store.has(selected)) { trailLine.setLatLngs(store.get(selected).trail); showDetails(); }
+    if (bridge) bridge.stats(store.size);
+  }
+
+  function tick() {
+    const now = Date.now();
+    for (const e of store.values()) {
+      const stale = now - e.lastSeen > STALE_AFTER_MS;
+      if (stale !== e.el.classList.contains("stale")) e.el.classList.toggle("stale", stale);
+    }
+    if (selected) showDetails();
+  }
+
+  // ------------------------------------------------------------ selection / details
+  function select(hex) {
+    if (selected === hex) return;
+    deselect(true);
+    const e = store.get(hex);
+    if (!e) return;
+    selected = hex;
+    e.el.classList.add("sel");
+    e.marker.setZIndexOffset(10000);
+    trailLine.setLatLngs(e.trail);
+    $("panel").hidden = false;
+    showDetails();
+    if (bridge) bridge.select(hex);
+  }
+
+  function deselect(silent) {
+    if (!selected) return;
+    const e = store.get(selected);
+    if (e) { e.el.classList.remove("sel"); e.marker.setZIndexOffset(e.d.emergency ? 5000 : 0); }
+    selected = null;
+    trailLine.setLatLngs([]);
+    $("panel").hidden = true;
+    if (bridge && !silent) bridge.select("");
+  }
+
+  function focus(hex) {
+    const e = store.get(hex);
+    if (!e) return;
+    map.setView([e.d.lat, e.d.lon], Math.max(map.getZoom(), 9));
+    select(hex);
+  }
+
+  const SQUAWK_NAMES = {"7500": "hijack", "7600": "radio failure", "7700": "emergency"};
+  const COMPASS = ["N", "NE", "E", "SE", "S", "SW", "W", "NW"];
+
+  function showDetails() {
+    const e = store.get(selected);
+    if (!e) return;
+    const d = e.d;
+    $("p-callsign").textContent = d.callsign || d.hex.toUpperCase();
+    $("p-sub").textContent = [d.reg, d.type].filter(Boolean).join(" · ") || "Unknown aircraft";
+    const age = Math.max(0, (Date.now() - e.lastSeen) / 1000);
+    const badges = [];
+    if (d.emergency) badges.push(`<span class="emerg">EMERGENCY${SQUAWK_NAMES[d.squawk] ? " · " + SQUAWK_NAMES[d.squawk] : ""}</span>`);
+    if (d.military) badges.push('<span class="mil">MILITARY</span>');
+    if (d.on_ground) badges.push('<span class="gnd">ON GROUND</span>');
+    if (age > STALE_AFTER_MS / 1000) badges.push('<span class="stale">STALE</span>');
+    $("p-badges").innerHTML = badges.join("");
+
+    const dash = "—";
+    const alt = d.on_ground ? "Ground" : d.alt_ft == null ? dash : `${fmt(d.alt_ft)} ft · ${fmt(d.alt_ft * 0.3048)} m`;
+    const gs = d.gs_kt == null ? dash : `${fmt(d.gs_kt)} kt · ${fmt(d.gs_kt * 1.852)} km/h`;
+    const vr = d.vrate_fpm == null ? dash :
+      `${d.vrate_fpm > 0 ? "↑ " : d.vrate_fpm < 0 ? "↓ " : ""}${fmt(Math.abs(d.vrate_fpm))} ft/min · ${fmt(Math.abs(d.vrate_fpm) * 0.00508, 1)} m/s`;
+    const hdg = d.track_deg == null ? dash : `${fmt(d.track_deg)}° ${COMPASS[Math.round(d.track_deg / 45) % 8]}`;
+    const sq = d.squawk ? d.squawk + (SQUAWK_NAMES[d.squawk] ? ` (${SQUAWK_NAMES[d.squawk]})` : "") : dash;
+    const rows = [
+      ["Callsign", d.callsign || dash],
+      ["Registration", d.reg || dash],
+      ["Type", [d.type, d.desc].filter(Boolean).join(" — ") || dash],
+      ["Operator", d.operator],
+      ["Altitude", alt],
+      ["Ground speed", gs],
+      ["Vertical rate", vr],
+      ["Track", hdg],
+      ["Squawk", sq],
+      ["Position", `${d.lat.toFixed(4)}, ${d.lon.toFixed(4)}`],
+      ["Last seen", `${fmt(age)} s ago`],
+      ["ICAO hex", d.hex.toUpperCase()],
+      ["Source", d.source],
+    ];
+    $("p-fields").tBodies[0].innerHTML = rows.filter((r) => r[1] != null)
+      .map(([k, v]) => `<tr><th>${k}</th><td>${esc(v)}</td></tr>`).join("");
+  }
+
+  // ------------------------------------------------------------ messages
+  function setError(msg) {
+    const n = $("notice");
+    if (msg) {
+      n.textContent = `⚠ ${msg} — showing last known data`;
+      n.classList.add("error");
+      n.hidden = false;
+    } else if (n.classList.contains("error")) {
+      n.classList.remove("error");
+      n.hidden = true;
+      if (map) sendViewNoticeOnly();
+    }
+  }
+
+  function sendViewNoticeOnly() {
+    const b = map.getBounds();
+    if (map.distance(b.getSouthWest(), b.getNorthEast()) / 2 / NM > MAX_RADIUS_NM) {
+      $("notice").textContent = "Zoomed out — showing 250 nm around center";
+      $("notice").hidden = false;
+    }
+  }
+
+  let toastTimer = null;
+  function toast(msg) {
+    const t = $("toast");
+    t.textContent = msg;
+    t.hidden = false;
+    clearTimeout(toastTimer);
+    toastTimer = setTimeout(() => { t.hidden = true; }, 4000);
+  }
+
+  function stats() {
+    return {count: store.size, selected, markers: layer ? layer.getLayers().length : 0};
+  }
+
+  // ------------------------------------------------------------ QWebChannel
+  if (typeof QWebChannel !== "undefined" && typeof qt !== "undefined") {
+    new QWebChannel(qt.webChannelTransport, (ch) => {
+      bridge = ch.objects.bridge;
+      bridge.ready();
+    });
+  } else {
+    // Opened in a plain browser: run standalone for layout work.
+    window.addEventListener("load", () => init({center: [50.04, 8.56], zoom: 8, version: "dev"}));
+  }
+
+  return {init, update, focus, select, deselect, setError, toast, stats};
+})();

@@ -1,0 +1,54 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>SkyTrack</title>
+<link rel="stylesheet" href="leaflet/leaflet.css">
+<link rel="stylesheet" href="style.css">
+</head>
+<body>
+<!-- Aircraft silhouettes, all pointing north in a 32×32 box. fill = currentColor -->
+<svg width="0" height="0" style="position:absolute" aria-hidden="true">
+  <defs>
+    <symbol id="s-jet" viewBox="0 0 32 32">
+      <path d="M16 1.5c1.1 0 1.8 1.4 1.8 3V12l11.2 6.2v2.4L17.8 17l-.3 8 3.5 2.6v2L16 28.2l-5 1.4v-2l3.5-2.6-.3-8L3 20.6v-2.4L14.2 12V4.5c0-1.6.7-3 1.8-3z"/>
+    </symbol>
+    <symbol id="s-heavy" viewBox="0 0 32 32">
+      <path d="M16 .8c1.2 0 2 1.5 2 3.2v7.6l3.2 1.8v-1.6h1.6v2.5l1.8 1v-1.5h1.6v2.4l3.6 2v2.6L18 18.4l-.4 7.2 3.8 2.8v2.1L16 29l-5.4 1.5v-2.1l3.8-2.8-.4-7.2L2.2 21.8v-2.6l3.6-2v-2.4h1.6v1.5l1.8-1v-2.5h1.6v1.6l3.2-1.8V4c0-1.7.8-3.2 2-3.2z"/>
+    </symbol>
+    <symbol id="s-light" viewBox="0 0 32 32">
+      <path d="M16 3c1 0 1.5 1.4 1.5 3v4.6L30 11.5v3.3l-12.5.8-.6 8.2 5.1 1v2.6l-6-.6-6 .6v-2.6l5.1-1-.6-8.2L2 14.8v-3.3l12.5-.9V6c0-1.6.5-3 1.5-3z"/>
+    </symbol>
+    <symbol id="s-heli" viewBox="0 0 32 32">
+      <ellipse cx="16" cy="13" rx="5" ry="7"/>
+      <path d="M15 19h2l-.2 10h-1.6z M12 27.5h8v1.8h-8z"/>
+      <path d="M5 4 27 22 M27 4 5 22" stroke="currentColor" stroke-width="1.6" fill="none"/>
+    </symbol>
+    <symbol id="s-ground" viewBox="0 0 32 32">
+      <rect x="11" y="8" width="10" height="16" rx="2"/>
+    </symbol>
+  </defs>
+</svg>
+
+<div id="map"></div>
+<div id="notice" hidden></div>
+<div id="toast" hidden></div>
+
+<aside id="panel" hidden>
+  <button id="panel-toggle" title="Collapse panel">›</button>
+  <header>
+    <div>
+      <div id="p-callsign" class="big">—</div>
+      <div id="p-sub" class="sub"></div>
+    </div>
+    <button id="panel-close" title="Deselect (Esc)">×</button>
+  </header>
+  <div id="p-badges"></div>
+  <table id="p-fields"><tbody></tbody></table>
+</aside>
+
+<script src="leaflet/leaflet.js"></script>
+<script src="qrc:///qtwebchannel/qwebchannel.js"></script>
+<script src="app.js"></script>
+</body>
+</html>

@@ -1,0 +1,425 @@
+# SPDX-License-Identifier: GPL-3.0-only
+"""Main window, toolbar, status bar and the poller."""
+from __future__ import annotations
+
+import argparse
+import json
+import logging
+import math
+import sys
+import time
+from pathlib import Path
+
+from PySide6.QtCore import QObject, QRunnable, QThreadPool, QTimer, QUrl, Qt, Signal
+from PySide6.QtGui import QIcon, QKeySequence, QShortcut
+from PySide6.QtWebChannel import QWebChannel
+from PySide6.QtWebEngineCore import QWebEnginePage, QWebEngineProfile, QWebEngineSettings
+from PySide6.QtWebEngineWidgets import QWebEngineView
+from PySide6.QtWidgets import (QApplication, QComboBox, QDialog, QDialogButtonBox, QFormLayout,
+                               QLabel, QLineEdit, QMainWindow, QSizePolicy, QSpinBox, QToolBar, QWidget)
+
+from skytrack import USER_AGENT, __version__
+from skytrack.backoff import Backoff
+from skytrack.bridge import Bridge
+from skytrack.settings import Settings
+from skytrack.sources import SOURCES, Source, SourceError, make_source
+from skytrack.sources.mock import MockSource
+
+log = logging.getLogger("skytrack")
+ROOT = Path(__file__).resolve().parent.parent
+WEB = ROOT / "web"
+ICON = ROOT / "packaging" / "skytrack.svg"
+
+
+# ---------------------------------------------------------------- background jobs
+class _JobSignals(QObject):
+    done = Signal(object)
+    failed = Signal(object)
+
+
+class Job(QRunnable):
+    """Runs fn() on the thread pool; results arrive on the main thread via queued signals."""
+
+    def __init__(self, fn):
+        super().__init__()
+        self.fn = fn
+        self.signals = _JobSignals()
+
+    def run(self):
+        try:
+            result = self.fn()
+        except SourceError as e:
+            self.signals.failed.emit(e)
+        except Exception as e:  # never let a worker die silently
+            log.exception("worker failed")
+            self.signals.failed.emit(SourceError(f"{type(e).__name__}: {e}"))
+        else:
+            self.signals.done.emit(result)
+
+
+# ---------------------------------------------------------------- web page
+class Page(QWebEnginePage):
+    def __init__(self, profile, parent=None):
+        super().__init__(profile, parent)
+        self.js_errors: list[str] = []
+
+    def javaScriptConsoleMessage(self, level, message, line, source):
+        text = f"{Path(source).name or source}:{line}: {message}"
+        if level == QWebEnginePage.JavaScriptConsoleMessageLevel.ErrorMessageLevel:
+            self.js_errors.append(text)
+            log.error("JS %s", text)
+        else:
+            log.debug("JS %s", text)
+
+
+# ---------------------------------------------------------------- settings dialog
+class SettingsDialog(QDialog):
+    def __init__(self, settings: Settings, parent=None):
+        super().__init__(parent)
+        self.setWindowTitle("SkyTrack settings")
+        form = QFormLayout(self)
+        cid, secret = settings.opensky_credentials
+        self.cid = QLineEdit(cid)
+        self.secret = QLineEdit(secret)
+        self.secret.setEchoMode(QLineEdit.Password)
+        form.addRow(QLabel("<b>OpenSky API client</b> (optional — leave empty for anonymous)"))
+        form.addRow("Client ID", self.cid)
+        form.addRow("Client secret", self.secret)
+        warn = QLabel("⚠ The client ID and secret are stored in <b>plain text</b> in "
+                      f"<code>{settings.q.fileName()}</code>.")
+        warn.setWordWrap(True)
+        form.addRow(warn)
+        bb = QDialogButtonBox(QDialogButtonBox.Save | QDialogButtonBox.Cancel)
+        bb.accepted.connect(self.accept)
+        bb.rejected.connect(self.reject)
+        form.addRow(bb)
+
+    def credentials(self):
+        return self.cid.text().strip(), self.secret.text().strip()
+
+
+# ---------------------------------------------------------------- main window
+class MainWindow(QMainWindow):
+    def __init__(self, args):
+        super().__init__()
+        self.args = args
+        self.settings = Settings()
+        self.mock = args.mock
+        self.setWindowTitle("SkyTrack")
+        if ICON.exists():
+            self.setWindowIcon(QIcon(str(ICON)))
+
+        self.pool = QThreadPool.globalInstance()
+        self._jobs: set[Job] = set()
+        self.backoff = Backoff(cap_s=60.0)
+        self.view: dict | None = None
+        self.js_ready = False
+        self.in_flight = False
+        self.pending = False
+        self.gen = 0  # bumps on source switch so stale results are dropped
+        self.last_start = float("-inf")
+        self.last_update: float | None = None
+        self.next_at: float | None = None
+        self.error: str | None = None
+        self.count = 0
+        self.source: Source = self._create_source(self.settings.source)
+
+        self._build_ui()
+        self._build_web()
+
+        self.poll_timer = QTimer(self, singleShot=True, timeout=self.request_fetch)
+        self.status_timer = QTimer(self, interval=1000, timeout=self._update_status)
+        self.status_timer.start()
+        self._update_status()
+
+        if args.smoke_test:
+            QTimer.singleShot(int(args.smoke_test * 1000), self._finish_smoke_test)
+
+    # ------------------------------------------------------------ setup
+    def _create_source(self, key: str) -> Source:
+        if self.mock:
+            return MockSource(count=self.args.mock_count, outage=self.args.mock_outage)
+        return make_source(key, *self.settings.opensky_credentials)
+
+    def _build_ui(self):
+        tb = QToolBar("Main", self, movable=False)
+        self.addToolBar(tb)
+        tb.addWidget(QLabel(" Source "))
+        self.source_box = QComboBox()
+        if self.mock:
+            self.source_box.addItem(MockSource.name, "mock")
+            self.source_box.setEnabled(False)
+        else:
+            for key, name in SOURCES.items():
+                self.source_box.addItem(name, key)
+            self.source_box.setCurrentIndex(self.source_box.findData(self.source.key))
+        self.source_box.currentIndexChanged.connect(self._on_source_changed)
+        tb.addWidget(self.source_box)
+
+        tb.addWidget(QLabel("  Refresh "))
+        self.interval_box = QSpinBox(suffix=" s", maximum=600)
+        self.interval_box.setToolTip("Refresh interval")
+        tb.addWidget(self.interval_box)
+        self._sync_interval_box()
+        self.interval_box.valueChanged.connect(self._on_interval_changed)
+
+        tb.addWidget(QLabel("  "))
+        self.search_box = QLineEdit(placeholderText="Callsign, registration or ICAO hex",
+                                    clearButtonEnabled=True)
+        self.search_box.setMaximumWidth(300)
+        self.search_box.returnPressed.connect(lambda: self.search(self.search_box.text()))
+        tb.addWidget(self.search_box)
+
+        spacer = QWidget()
+        spacer.setSizePolicy(QSizePolicy.Expanding, QSizePolicy.Preferred)
+        tb.addWidget(spacer)
+        tb.addAction("Settings…", self._open_settings)
+
+        self.status_label = QLabel()
+        self.statusBar().addPermanentWidget(self.status_label, 1)
+        QShortcut(QKeySequence(Qt.Key_Escape), self, activated=lambda: self.js("App.deselect()"))
+        QShortcut(QKeySequence("Ctrl+F"), self, activated=self.search_box.setFocus)
+
+        geo = self.settings.geometry
+        if geo is None or not self.restoreGeometry(geo):
+            self.resize(1280, 800)
+
+    def _build_web(self):
+        self.profile = QWebEngineProfile("SkyTrack", self)  # persistent tile cache
+        self.profile.setHttpUserAgent(USER_AGENT)
+        self.page = Page(self.profile, self)
+        s = self.page.settings()
+        s.setAttribute(QWebEngineSettings.LocalContentCanAccessRemoteUrls, True)
+        self.bridge = Bridge(self)
+        self.channel = QWebChannel(self.page)
+        self.channel.registerObject("bridge", self.bridge)
+        self.page.setWebChannel(self.channel)
+        self.bridge.jsReady.connect(self._on_js_ready)
+        self.bridge.viewChanged.connect(self._on_view_changed)
+        self.bridge.searchRequested.connect(self.search)
+        self.bridge.statsChanged.connect(self._on_stats)
+
+        self.webview = QWebEngineView(self)
+        self.webview.setPage(self.page)
+        self.webview.setContextMenuPolicy(Qt.NoContextMenu)
+        self.setCentralWidget(self.webview)
+        self.webview.load(QUrl.fromLocalFile(str(WEB / "index.html")))
+
+    def js(self, code: str):
+        if self.js_ready:
+            self.page.runJavaScript(code)
+
+    # ------------------------------------------------------------ JS events
+    def _on_js_ready(self):
+        self.js_ready = True
+        lat, lon, zoom = self.settings.view
+        self.js(f"App.init({json.dumps({'center': [lat, lon], 'zoom': zoom, 'version': __version__})})")
+
+    def _on_view_changed(self, v: dict):
+        self.view = v
+        self.settings.view = (v["lat"], v["lon"], v["zoom"])
+        self.poll_timer.stop()
+        self.request_fetch()
+
+    def _on_stats(self, count: int):
+        self.count = count
+
+    # ------------------------------------------------------------ poller
+    @property
+    def interval(self) -> float:
+        return max(self.source.min_interval, float(self.interval_box.value()))
+
+    def _schedule(self, delay: float):
+        self.next_at = time.monotonic() + delay
+        self.poll_timer.start(max(0, int(delay * 1000)))
+
+    def request_fetch(self):
+        """Fetch the current view now if allowed; otherwise defer. Never queues ticks."""
+        if self.view is None:
+            return
+        if self.in_flight:
+            self.pending = True  # refetch once the running one returns
+            return
+        now = time.monotonic()
+        earliest = self.last_start + self.source.min_spacing
+        if self.backoff.active and self.next_at is not None:
+            earliest = max(earliest, self.next_at)
+        if now < earliest - 0.01:
+            self._schedule(earliest - now)
+            return
+
+        self.in_flight, self.pending = True, False
+        self.last_start = now
+        v, src, gen = self.view, self.source, self.gen
+        radius = min(v["radius_nm"], 250.0)
+        job = Job(lambda: src.fetch_area(v["lat"], v["lon"], radius, v["bbox"]))
+        job.signals.done.connect(lambda r: self._on_fetch_done(gen, r))
+        job.signals.failed.connect(lambda e: self._on_fetch_failed(gen, e))
+        self._start(job)
+
+    def _start(self, job: Job):
+        self._jobs.add(job)
+        job.signals.done.connect(lambda *_: self._jobs.discard(job))
+        job.signals.failed.connect(lambda *_: self._jobs.discard(job))
+        self.pool.start(job)
+
+    def _on_fetch_done(self, gen, aircraft: list):
+        if gen != self.gen:
+            return
+        self.in_flight = False
+        self.backoff.success()
+        self.error = None
+        self.last_update = time.monotonic()
+        self.js(f"App.update({json.dumps({'aircraft': aircraft, 'source': self.source.name})})")
+        if self.pending:
+            self.request_fetch()
+        else:
+            self._schedule(self.interval)
+        self._update_status()
+
+    def _on_fetch_failed(self, gen, e: SourceError):
+        if gen != self.gen:
+            return
+        self.in_flight = False
+        self.pending = False
+        wait = self.backoff.fail(self.interval, e.retry_after)
+        self.error = f"{e.message} — retrying in {wait:.0f} s"
+        log.warning(self.error)
+        self.js(f"App.setError({json.dumps(e.message)})")
+        self._schedule(wait)
+        self._update_status()
+
+    # ------------------------------------------------------------ toolbar actions
+    def _sync_interval_box(self):
+        self.interval_box.blockSignals(True)
+        self.interval_box.setMinimum(math.ceil(self.source.min_interval))
+        self.interval_box.setValue(max(math.ceil(self.source.min_interval),
+                                       round(self.settings.interval(self.source.key))))
+        self.interval_box.blockSignals(False)
+        self.interval_box.setToolTip(f"Refresh interval (minimum {self.source.min_interval:g} s"
+                                     f" for {self.source.name})")
+        if self.source.notice:
+            self.statusBar().showMessage(self.source.notice, 15000)
+
+    def _on_interval_changed(self, value: int):
+        self.settings.set_interval(self.source.key, value)
+        if not self.in_flight and not self.backoff.active and self.last_update is not None:
+            remaining = self.last_update + self.interval - time.monotonic()
+            self._schedule(max(0.0, remaining))
+
+    def _switch_source(self, key: str):
+        self.gen += 1
+        self.in_flight = self.pending = False
+        self.backoff.success()
+        self.error = None
+        self.last_start = float("-inf")
+        self.last_update = None
+        self.source = self._create_source(key)
+        self._sync_interval_box()
+        self.poll_timer.stop()
+        self.js("App.setError(null)")
+        self.request_fetch()
+
+    def _on_source_changed(self, _index):
+        key = self.source_box.currentData()
+        if key and key != self.source.key:
+            self.settings.source = key
+            self._switch_source(key)
+
+    def _open_settings(self):
+        dlg = SettingsDialog(self.settings, self)
+        if dlg.exec() == QDialog.Accepted:
+            self.settings.opensky_credentials = dlg.credentials()
+            self.settings.sync()
+            if self.source.key == "opensky":
+                self._switch_source("opensky")
+
+    def search(self, query: str):
+        query = query.strip()
+        if not query:
+            return
+        self.statusBar().showMessage(f"Searching “{query}” on {self.source.name}…")
+        src, gen = self.source, self.gen
+        job = Job(lambda: src.lookup(query))
+        job.signals.done.connect(lambda hits: self._on_search_done(gen, query, hits))
+        job.signals.failed.connect(lambda e: self.statusBar().showMessage(
+            f"Search failed: {e.message}", 8000))
+        self._start(job)
+
+    def _on_search_done(self, gen, query, hits):
+        if gen != self.gen:
+            return
+        if not hits:
+            self.statusBar().showMessage(f"“{query}”: Not currently tracked", 8000)
+            self.js(f"App.toast({json.dumps('Not currently tracked: ' + query)})")
+            return
+        self.statusBar().showMessage(f"Found {hits[0].get('callsign') or hits[0]['hex']}", 5000)
+        payload = json.dumps({"aircraft": hits, "source": self.source.name, "merge": True})
+        self.js(f"App.update({payload}); App.focus({json.dumps(hits[0]['hex'])})")
+
+    # ------------------------------------------------------------ status
+    def _update_status(self):
+        parts = [f"{self.count:,} aircraft", self.source.name]
+        if self.last_update is None:
+            parts.append("waiting for data…")
+        else:
+            parts.append(f"updated {time.monotonic() - self.last_update:.0f} s ago")
+        if self.error:
+            parts.append(f"⚠ {self.error}")
+        self.status_label.setText(" · ".join(parts))
+
+    # ------------------------------------------------------------ lifecycle
+    def closeEvent(self, ev):
+        self.settings.geometry = self.saveGeometry()
+        self.settings.sync()
+        super().closeEvent(ev)
+
+    def _finish_smoke_test(self):
+        def done(stats):
+            path = self.args.screenshot
+            if path:
+                self.webview.grab().save(path)
+            errors = self.page.js_errors
+            print(json.dumps({"stats": stats, "status": self.status_label.text(),
+                              "js_errors": errors}))
+            ok = not errors and isinstance(stats, dict) and stats.get("count", 0) > 0
+            QApplication.instance().exit(0 if ok else 1)
+        if self.js_ready:
+            self.page.runJavaScript("App.stats()", 0, done)
+        else:
+            done(None)
+
+
+def _outage(v: str):
+    a, b = v.split(":")
+    return float(a), float(b)
+
+
+def parse_args(argv=None):
+    p = argparse.ArgumentParser(prog="skytrack", description="Live ADS-B flight tracker")
+    p.add_argument("--version", action="version", version=f"SkyTrack {__version__}")
+    p.add_argument("--mock", action="store_true", help="offline mode with simulated traffic")
+    p.add_argument("--mock-count", type=int, default=300, metavar="N",
+                   help="number of simulated aircraft (default 300)")
+    p.add_argument("--mock-outage", type=_outage, metavar="START:END",
+                   help="simulate a network outage between these seconds after launch")
+    p.add_argument("--smoke-test", type=float, metavar="SECONDS",
+                   help="quit after SECONDS; exit code 1 on JS errors or no aircraft")
+    p.add_argument("--screenshot", metavar="PATH", help="with --smoke-test: save a screenshot")
+    p.add_argument("-v", "--verbose", action="store_true")
+    return p.parse_args(argv)
+
+
+def main(argv=None) -> int:
+    args = parse_args(argv)
+    logging.basicConfig(level=logging.DEBUG if args.verbose else logging.INFO,
+                        format="%(levelname)s %(name)s: %(message)s")
+    QApplication.setAttribute(Qt.AA_ShareOpenGLContexts)
+    app = QApplication(sys.argv[:1])
+    app.setApplicationName("SkyTrack")
+    app.setOrganizationName("SkyTrack")
+    app.setApplicationVersion(__version__)
+    app.setDesktopFileName("skytrack")
+    win = MainWindow(args)
+    win.show()
+    return app.exec()
