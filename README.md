@@ -85,6 +85,8 @@ screenshot, and fails on any JavaScript console error.
 search and Esc (`interaction`), a simulated outage (`outage`), 2,000 aircraft (`perf`), and a
 real source (`live adsb.lol`). The usage is in the file header.
 
+Project status, findings about the data sources, and open items: [STATUS.md](STATUS.md).
+
 Layout: `squawk/` (Qt app, poller, sources), `web/` (Leaflet map UI), `tests/`,
 `packaging/`.
 
