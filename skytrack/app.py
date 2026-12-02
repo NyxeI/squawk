@@ -71,7 +71,7 @@ class Page(QWebEnginePage):
     def acceptNavigationRequest(self, url, nav_type, is_main_frame):
         if not is_main_frame:
             return False  # the map uses no iframes
-        if url.adjusted(QUrl.RemoveFragment | QUrl.RemoveQuery) == self.home:
+        if url.isLocalFile() and url.toLocalFile() == self.home.toLocalFile():
             return True
         if nav_type == QWebEnginePage.NavigationType.NavigationTypeLinkClicked \
                 and url.scheme() in ("http", "https"):
@@ -207,6 +207,8 @@ class MainWindow(QMainWindow):
         self.profile.setHttpUserAgent(USER_AGENT)
         self.page = Page(self.profile, self)
         s = self.page.settings()
+        # index.html loads its scripts from file:// and its tiles from https://
+        s.setAttribute(QWebEngineSettings.LocalContentCanAccessFileUrls, True)
         s.setAttribute(QWebEngineSettings.LocalContentCanAccessRemoteUrls, True)
         self.bridge = Bridge(self)
         self.channel = QWebChannel(self.page)
@@ -393,7 +395,11 @@ class MainWindow(QMainWindow):
         super().closeEvent(ev)
 
     def _finish_smoke_test(self):
-        def done(stats):
+        def done(raw):
+            try:
+                stats = json.loads(raw) if raw else None
+            except (TypeError, ValueError):
+                stats = None
             path = self.args.screenshot
             if path:
                 self.webview.grab().save(path)
@@ -403,7 +409,7 @@ class MainWindow(QMainWindow):
             ok = not errors and isinstance(stats, dict) and stats.get("count", 0) > 0
             QApplication.instance().exit(0 if ok else 1)
         if self.js_ready:
-            self.page.runJavaScript("App.stats()", 0, done)
+            self.page.runJavaScript("JSON.stringify(App.stats())", 0, done)
         else:
             done(None)
 

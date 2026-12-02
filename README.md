@@ -53,7 +53,7 @@ QTWEBENGINE_CHROMIUM_FLAGS="--disable-gpu" skytrack
 | **adsb.lol** (default) | Free, no key. Please be polite. |
 | **airplanes.live** | Non-commercial, **1 request/s**. In December 2026 the API answered unregistered clients with HTTP 403 and asked projects to contact them first. |
 | **adsb.fi** | Free open-data API. Please be polite. |
-| **OpenSky Network** | Anonymous: 400 credits/day, 10 s resolution, minimum interval 30 s. For 4,000 credits/day, create an API client on opensky-network.org and enter its client ID and secret under *Settings…*. They are stored in plain text in `~/.config/SkyTrack/SkyTrack.conf`. |
+| **OpenSky Network** | Anonymous: 400 credits/day, 10 s resolution, minimum interval 30 s. For 4,000 credits/day, create an API client on opensky-network.org and enter its client ID and secret under *Settings…*. They are stored in plain text in `~/.config/SkyTrack/SkyTrack.ini`. |
 
 The default refresh interval is 5 s. The minimum is 2 s for the ADSBx-style sources and 30 s
 for anonymous OpenSky. On HTTP 429, timeouts or network errors, SkyTrack backs off

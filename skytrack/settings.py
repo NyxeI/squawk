@@ -1,5 +1,5 @@
 # SPDX-License-Identifier: GPL-3.0-only
-"""Persistent settings in ~/.config/SkyTrack/SkyTrack.conf (QSettings, INI format)."""
+"""Persistent settings in ~/.config/SkyTrack/SkyTrack.ini (QSettings, INI format)."""
 from __future__ import annotations
 
 import os
@@ -16,6 +16,20 @@ class Settings:
     def __init__(self, qsettings: QSettings | None = None):
         self.q = qsettings or QSettings(QSettings.IniFormat, QSettings.UserScope,
                                         "SkyTrack", "SkyTrack")
+        self._protect()
+
+    def _protect(self):
+        """Keep the file private (it may hold the OpenSky client secret). Creating it 0600
+        up front matters because QSettings also writes on its own; it keeps the mode."""
+        path = Path(self.q.fileName())
+        try:
+            path.parent.mkdir(parents=True, exist_ok=True)
+            path.parent.chmod(0o700)
+            if not path.exists():
+                path.touch(0o600)
+            os.chmod(path, 0o600)
+        except OSError:
+            pass
 
     def _get(self, key, default, cast):
         v = self.q.value(key, default)
@@ -86,10 +100,4 @@ class Settings:
     def sync(self):
         """Write to disk and keep the file private: it may hold the OpenSky client secret."""
         self.q.sync()
-        path = Path(self.q.fileName())
-        try:
-            path.parent.chmod(0o700)
-            if path.exists():
-                os.chmod(path, 0o600)
-        except OSError:
-            pass
+        self._protect()
