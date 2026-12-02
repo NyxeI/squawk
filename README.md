@@ -8,7 +8,8 @@ ADS-B data and needs no API keys.
 - Automatic refresh of the aircraft in the visible area.
 - Details panel with callsign, registration, type, altitude, speed, vertical rate, track,
   squawk, position and last seen. Values are shown in dual units.
-- A trail of the selected aircraft's path during the session.
+- The flight path of the selected aircraft since takeoff. It is loaded when you click the
+  aircraft and then extended with every update.
 - Search by callsign, registration or ICAO hex (`Ctrl+F`, then Enter).
 - Emergency squawks (7500/7600/7700) are shown in red with a pulse.
 - Source selector, refresh interval, and the last map view are remembered between launches.
@@ -30,7 +31,7 @@ reuses it. Otherwise PySide6 is installed from PyPI. The launcher goes to
 ### Running from the source tree
 
 ```sh
-python -m skytrack           # live data (default source: adsb.lol)
+python -m skytrack           # live data (default source: adsb.fi)
 python -m skytrack --mock    # offline, simulated traffic around Frankfurt
 python -m skytrack --help
 ```
@@ -50,10 +51,16 @@ QTWEBENGINE_CHROMIUM_FLAGS="--disable-gpu" skytrack
 
 | Source | Notes |
 |---|---|
-| **adsb.lol** (default) | Free, no key. Please be polite. |
+| **adsb.fi** (default) | Free open-data API, 1 request/s, no daily cap. Non-commercial use. |
+| **adsb.lol** | Without a key: **500 requests/day per IP**. SkyTrack reads the remaining quota from the server and slows the refresh so the quota lasts until it resets; the status bar shows the quota and the slower interval. A free API key (enter it under *Settings…*) raises the limit to 1,000/day, or 7,200/day if you feed data to adsb.lol. See https://www.adsb.lol/docs/. |
 | **airplanes.live** | Non-commercial, **1 request/s**. In December 2026 the API answered unregistered clients with HTTP 403 and asked projects to contact them first. |
-| **adsb.fi** | Free open-data API. Please be polite. |
-| **OpenSky Network** | Anonymous: 400 credits/day, 10 s resolution, minimum interval 30 s. For 4,000 credits/day, create an API client on opensky-network.org and enter its client ID and secret under *Settings…*. They are stored in plain text in `~/.config/SkyTrack/SkyTrack.ini`. |
+| **OpenSky Network** | Anonymous: 400 credits/day, 10 s resolution, minimum interval 30 s. For 4,000 credits/day, create an API client on opensky-network.org and enter its client ID and secret under *Settings…*. They are stored in plain text in `~/.config/SkyTrack/SkyTrack.ini`, which only you can read. |
+
+**Flight history:** for adsb.fi, adsb.lol and airplanes.live, the path comes from adsb.lol's
+trace API, the only public one of the three. Each selected aircraft costs one request from
+the adsb.lol quota, and the result is cached for 5 minutes. With OpenSky, the path comes from
+OpenSky's `/tracks` endpoint, which uses OpenSky credits. On anonymous OpenSky it can take up
+to 10 s to appear.
 
 The default refresh interval is 5 s. The minimum is 2 s for the ADSBx-style sources and 30 s
 for anonymous OpenSky. On HTTP 429, timeouts or network errors, SkyTrack backs off

@@ -143,7 +143,8 @@ const App = (() => {
           .bindTooltip(esc(label(d)), {direction: "top", offset: [0, -10], className: "ac-tip"})
           .on("click", (ev) => { L.DomEvent.stopPropagation(ev); select(d.hex); });
         marker.addTo(layer);
-        e = {d, marker, shape: shapeFor(d), label: label(d), trail: [[d.lat, d.lon]], lastSeen: seen};
+        e = {d, marker, shape: shapeFor(d), label: label(d), trail: [[d.lat, d.lon]], lastSeen: seen,
+             since: seen / 1000, history: null};
         refreshRefs(e);
         store.set(d.hex, e);
       } else {
@@ -171,7 +172,7 @@ const App = (() => {
         }
       }
     }
-    if (selected && store.has(selected)) { trailLine.setLatLngs(store.get(selected).trail); showDetails(); }
+    if (selected && store.has(selected)) { drawTrail(); showDetails(); }
     if (bridge) bridge.stats(store.size);
   }
 
@@ -193,7 +194,7 @@ const App = (() => {
     selected = hex;
     e.el.classList.add("sel");
     e.marker.setZIndexOffset(10000);
-    trailLine.setLatLngs(e.trail);
+    drawTrail();
     $("panel").hidden = false;
     showDetails();
     if (bridge) bridge.select(hex);
@@ -207,6 +208,43 @@ const App = (() => {
     trailLine.setLatLngs([]);
     $("panel").hidden = true;
     if (bridge && !silent) bridge.select("");
+  }
+
+  // ------------------------------------------------------------ trail + flight history
+  // history = positions of the current flight from before this session saw the aircraft,
+  // fetched by Python when an aircraft is selected: {state, pts: [[lat, lon]], start, error}
+  function setHistory(hex, h) {
+    const e = store.get(hex);
+    if (!e) return;
+    if (h.loading) e.history = {state: "loading"};
+    else if (h.error) e.history = {state: "error", error: h.error};
+    else {
+      // keep only what happened before our own trail starts; thin out very long flights
+      let pts = h.points.filter((p) => p[0] < e.since - 1);
+      const step = Math.ceil(pts.length / 4000);
+      if (step > 1) pts = pts.filter((_, i) => i % step === 0 || i === pts.length - 1);
+      e.history = {state: "ok", pts: pts.map((p) => [p[1], p[2]]),
+                   start: h.points.length ? h.points[0][0] : null};
+    }
+    if (hex === selected) { drawTrail(); showDetails(); }
+  }
+
+  function drawTrail() {
+    const e = store.get(selected);
+    if (!e) return;
+    const hist = e.history && e.history.state === "ok" ? e.history.pts : [];
+    trailLine.setLatLngs(hist.length ? hist.concat(e.trail) : e.trail);
+  }
+
+  function historyText(e) {
+    const h = e.history;
+    if (!h || h.state === "loading") return "loading…";
+    if (h.state === "error") return `not available (${h.error})`;
+    const start = h.start != null ? h.start : e.since;
+    const mins = Math.max(0, Math.round((Date.now() / 1000 - start) / 60));
+    const t = new Date(start * 1000).toLocaleTimeString([], {hour: "2-digit", minute: "2-digit"});
+    return h.pts.length ? `since ${t} (${mins >= 60 ? Math.floor(mins / 60) + " h " : ""}${mins % 60} min)`
+                        : "only since this session";
   }
 
   function focus(hex) {
@@ -252,6 +290,7 @@ const App = (() => {
       ["Squawk", sq],
       ["Position", `${d.lat.toFixed(4)}, ${d.lon.toFixed(4)}`],
       ["Last seen", `${fmt(age)} s ago`],
+      ["Flight path", historyText(e)],
       ["ICAO hex", d.hex.toUpperCase()],
       ["Source", d.source],
     ];
@@ -306,6 +345,6 @@ const App = (() => {
   }
 
   // _debug is for automated tests only (tests/ and manual profiling).
-  return {init, update, focus, select, deselect, setError, toast, stats,
+  return {init, update, focus, select, deselect, setError, toast, stats, setHistory,
           _debug: () => ({map, store, trailLine})};
 })();

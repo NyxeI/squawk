@@ -92,6 +92,12 @@ if mode == "interaction":
         check("marker click selects", s["sel"] == ctx["hex"], s),
         check("details panel shown with fields", s["panel"] and s["rows"] >= 10, f"rows={s['rows']}"),
         ctx.update(trail0=s["trail"]), shot("1-selected"))))
+    at(8, lambda: js("""const r = {}; for (const tr of document.querySelectorAll('#p-fields tr'))
+                           r[tr.cells[0].textContent] = tr.cells[1].textContent;
+                         return {fp: r['Flight path'], trail: App._debug().trailLine.getLatLngs().length};""",
+                     lambda r: (check("history loaded on select", r["trail"] >= 80 and
+                                      r["fp"].startswith("since"), r),
+                                ctx.update(trail0=r["trail"]), shot("1b-history"))))
     at(18, lambda: state(lambda s: check("trail grows over polls", s["trail"] > ctx["trail0"],
                                          f"{ctx['trail0']} -> {s['trail']}")))
     at(18.5, lambda: js("""const r = {}; for (const tr of document.querySelectorAll('#p-fields tr'))
@@ -197,7 +203,15 @@ elif mode == "live":
     at(14, lambda: (log("view radius nm:", round(w.view["radius_nm"])),
                     state(lambda s: check(f"{src}: aircraft within 10 s", s["count"] > 0,
                                           f"count={s['count']} status={w.status_label.text()}"))))
+    at(15, lambda: js("""const d = App._debug(); const b = d.map.getBounds();
+              for (const [h, e] of d.store) if (!e.d.on_ground && b.contains([e.d.lat, e.d.lon])
+                  && /^[0-9a-f]{6}$/.test(h)) { e.marker.fire('click'); return h; } return null;""",
+                      lambda h: log("selected", h)))
     at(16, lambda: js("App._debug().map.panBy([400, 0], {animate: false}); return 1", lambda _: None))
+    at(23, lambda: js("""const r = {}; for (const tr of document.querySelectorAll('#p-fields tr'))
+                           r[tr.cells[0].textContent] = tr.cells[1].textContent;
+                         return {fp: r['Flight path'], trail: App._debug().trailLine.getLatLngs().length};""",
+                      lambda r: check(f"{src}: flight history", r and (r["fp"] or "").startswith("since"), r)))
     at(24, lambda: (
         log("fetch start times:", [round(x - T0, 1) for x in ctx["starts"]]),
         check(f"{src}: spacing >= min_interval/min_spacing",

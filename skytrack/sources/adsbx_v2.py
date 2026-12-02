@@ -3,10 +3,11 @@
 from __future__ import annotations
 
 import math
+import re
 from dataclasses import dataclass
 from urllib.parse import quote
 
-from skytrack.sources.base import (EMERGENCY_SQUAWKS, MAX_RADIUS_NM, RateLimiter,
+from skytrack.sources.base import (EMERGENCY_SQUAWKS, MAX_RADIUS_NM, Quota, RateLimiter,
                                    Source, http_request)
 
 
@@ -77,6 +78,54 @@ def parse_adsbx(data, source: str) -> list[dict]:
     return out
 
 
+def parse_readsb_trace(data) -> list[list]:
+    """readsb trace JSON -> current flight leg as [[unix_time, lat, lon, alt_ft|None], ...].
+
+    Trace rows are [secs_after_timestamp, lat, lon, alt|"ground", gs, track, flags, ...];
+    flags bit 1 = stale position, bit 2 = start of a new leg (flight)."""
+    if not isinstance(data, dict) or not isinstance(data.get("trace"), list):
+        return []
+    t0 = _num(data.get("timestamp"))
+    if t0 is None:
+        return []
+    rows = [r for r in data["trace"] if isinstance(r, list) and len(r) >= 4]
+
+    def flags(r):
+        return r[6] if len(r) > 6 and isinstance(r[6], int) else 0
+    start = max((i for i, r in enumerate(rows) if flags(r) & 2), default=0)
+    out = []
+    for r in rows[start:]:
+        lat, lon, off = _num(r[1]), _num(r[2]), _num(r[0])
+        if lat is None or lon is None or off is None or flags(r) & 1:
+            continue
+        alt = None if r[3] == "ground" else _num(r[3], lambda x: int(round(float(x))))
+        out.append([round(t0 + off, 1), lat, lon, alt])
+    return out
+
+
+class ADSBLolTrace:
+    """Flight history from adsb.lol (/1/trace/full). Each call costs one metered request."""
+
+    URL = "https://api.adsb.lol/1/trace/full/{hex}"
+
+    def __init__(self, api_key: str = "", limiter: RateLimiter | None = None,
+                 quota: Quota | None = None):
+        self.api_key = api_key
+        self.limiter = limiter or RateLimiter(1.0)
+        self.quota = quota or Quota()
+
+    def fetch(self, hex_: str) -> list[list]:
+        if not HEX_ONLY.match(hex_):
+            return []  # non-ICAO (~) addresses have no trace
+        headers = {"x-api-key": self.api_key} if self.api_key else {}
+        data = http_request("GET", self.URL.format(hex=hex_), "adsb.lol history", self.limiter,
+                            self.quota, headers=headers)
+        return parse_readsb_trace(data)
+
+
+HEX_ONLY = re.compile(r"^[0-9a-f]{6}$")
+
+
 @dataclass(frozen=True)
 class ADSBXConfig:
     key: str
@@ -90,9 +139,11 @@ class ADSBXConfig:
     notice: str = ""
 
 
-ADSB_LOL = ADSBXConfig("adsb.lol", "adsb.lol", "https://api.adsb.lol",
-                       "/v2/lat/{lat}/lon/{lon}/dist/{nm}", "/v2/hex/{q}",
-                       "/v2/callsign/{q}", "/v2/reg/{q}", 1.0)
+ADSB_LOL = ADSBXConfig(
+    "adsb.lol", "adsb.lol", "https://api.adsb.lol",
+    "/v2/lat/{lat}/lon/{lon}/dist/{nm}", "/v2/hex/{q}", "/v2/callsign/{q}", "/v2/reg/{q}", 1.0,
+    notice="adsb.lol: 500 requests/day per IP without an API key — SkyTrack slows the refresh "
+           "to make the quota last. A free key (Settings…) raises it to 1,000–7,200/day.")
 AIRPLANES_LIVE = ADSBXConfig(
     "airplanes.live", "airplanes.live", "https://api.airplanes.live/v2",
     "/point/{lat}/{lon}/{nm}", "/hex/{q}", "/callsign/{q}", "/reg/{q}", 1.0,
@@ -100,27 +151,39 @@ AIRPLANES_LIVE = ADSBXConfig(
            "The API may refuse unregistered projects (HTTP 403).")
 ADSB_FI = ADSBXConfig("adsb.fi", "adsb.fi", "https://opendata.adsb.fi/api",
                       "/v2/lat/{lat}/lon/{lon}/dist/{nm}", "/v2/hex/{q}",
-                      "/v2/callsign/{q}", "/v2/registration/{q}", 1.0)
+                      "/v2/callsign/{q}", "/v2/registration/{q}", 1.0,
+                      notice="adsb.fi: free open data, 1 request/s, non-commercial use.")
 
 
 class ADSBXSource(Source):
     min_interval = 2.0
 
-    def __init__(self, cfg: ADSBXConfig):
+    def __init__(self, cfg: ADSBXConfig, api_key: str = "", trace: ADSBLolTrace | None = None):
+        """api_key is sent as x-api-key (adsb.lol only). History always comes from adsb.lol,
+        the only one of the three with a public trace API."""
         self.cfg = cfg
         self.key, self.name, self.notice = cfg.key, cfg.name, cfg.notice
         self.min_spacing = cfg.spacing_s
-        self.limiter = RateLimiter(cfg.spacing_s)
+        self.trace = trace or ADSBLolTrace(api_key)
+        if cfg is ADSB_LOL:  # same server and budget as the history client: share both
+            self.limiter, self.quota = self.trace.limiter, self.trace.quota
+        else:
+            self.limiter, self.quota = RateLimiter(cfg.spacing_s), Quota()
+        self.headers = {"x-api-key": api_key} if (api_key and cfg is ADSB_LOL) else {}
 
     def area_url(self, lat, lon, radius_nm) -> str:
         nm = max(1, min(MAX_RADIUS_NM, math.ceil(radius_nm)))
         return self.cfg.base + self.cfg.area.format(lat=f"{lat:.4f}", lon=f"{lon:.4f}", nm=nm)
 
+    def _get(self, url):
+        return http_request("GET", url, self.name, self.limiter, self.quota, headers=self.headers)
+
     def fetch_area(self, lat, lon, radius_nm, bbox):
-        data = http_request("GET", self.area_url(lat, lon, radius_nm), self.name, self.limiter)
-        return parse_adsbx(data, self.key)
+        return parse_adsbx(self._get(self.area_url(lat, lon, radius_nm)), self.key)
 
     def lookup_one(self, kind, value):
         tpl = getattr(self.cfg, kind)
-        url = self.cfg.base + tpl.format(q=quote(value, safe=""))
-        return parse_adsbx(http_request("GET", url, self.name, self.limiter), self.key)
+        return parse_adsbx(self._get(self.cfg.base + tpl.format(q=quote(value, safe=""))), self.key)
+
+    def fetch_trace(self, hex_):
+        return self.trace.fetch(hex_)

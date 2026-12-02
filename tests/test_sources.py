@@ -165,3 +165,72 @@ def test_mock_moves_and_filters():
     assert near and all(distance_nm(50.04, 8.56, a["lat"], a["lon"]) <= 30 for a in near)
     assert any(a["emergency"] for a in m.all(0))
     assert m.lookup("mayday1")[0]["squawk"] == "7700"
+
+
+# ------------------------------------------------------------------ history + quota
+from skytrack.backoff import quota_interval  # noqa: E402
+from skytrack.sources.adsbx_v2 import parse_readsb_trace  # noqa: E402
+from skytrack.sources.base import Quota  # noqa: E402
+from skytrack.sources.opensky import parse_opensky_track  # noqa: E402
+
+
+def test_readsb_trace_current_leg_only():
+    raw = load("adsblol_trace_full.json")
+    pts = parse_readsb_trace(raw)
+    leg_start = next(i for i, r in enumerate(raw["trace"]) if r[6] & 2)
+    assert 0 < len(pts) <= len(raw["trace"]) - leg_start
+    # nothing from the previous leg (the leg's first row itself may be stale and dropped)
+    assert pts[0][0] >= raw["timestamp"] + raw["trace"][leg_start][0] - 0.1
+    assert all(a[0] <= b[0] for a, b in zip(pts, pts[1:]))  # oldest first
+    assert all(p[3] is None or isinstance(p[3], int) for p in pts)
+
+
+def test_readsb_trace_flags_and_ground():
+    raw = {"timestamp": 1000.0, "trace": [
+        [0, 1.0, 1.0, 5000, 200, 90, 0],
+        [10, 2.0, 2.0, "ground", 10, 90, 2],   # new leg starts here
+        [20, 3.0, 3.0, 1200, 150, 90, 1],     # stale -> dropped
+        [30, 4.0, 4.0, 3000, 200, 90, 0],
+        [40, None, 4.0, 3000, 200, 90, 0],    # no position -> dropped
+    ]}
+    assert parse_readsb_trace(raw) == [[1010.0, 2.0, 2.0, None], [1030.0, 4.0, 4.0, 3000]]
+    assert parse_readsb_trace({"trace": []}) == []
+    assert parse_readsb_trace(None) == []
+
+
+def test_opensky_track():
+    raw = load("opensky_track.json")
+    pts = parse_opensky_track(raw)
+    assert len(pts) == len(raw["path"])
+    assert pts[0][0] == raw["path"][0][0]
+    assert all(p[3] is None or p[3] >= 0 for p in pts)  # -304 m on the runway clamps to 0
+    assert parse_opensky_track({"path": None}) == []
+
+
+def test_quota_headers(monkeypatch):
+    monkeypatch.setattr("skytrack.sources.base.time.monotonic", lambda: 100.0)
+    q = Quota()
+    q.update({"x-ratelimit-limit": "500, 500;w=86400", "x-ratelimit-remaining": "452",
+              "x-ratelimit-reset": "18318"})
+    assert (q.limit, q.remaining, q.window_s, q.seconds_to_reset()) == (500, 452, 86400, 18318)
+    o = Quota()
+    o.update({"X-Rate-Limit-Remaining": "396"})  # OpenSky: credits, no reset time
+    assert o.remaining == 396 and o.seconds_to_reset() is None
+    n = Quota()
+    n.update({})
+    assert not n.known
+
+
+def test_quota_interval():
+    assert quota_interval(5, None, None) == 5  # no quota reported
+    assert quota_interval(5, 396, None) == 5  # no reset time -> can't pace
+    assert quota_interval(5, 452, 18318) == pytest.approx(18318 / 442)  # ~41 s
+    assert quota_interval(5, 100_000, 3600) == 5  # plenty left
+    assert quota_interval(5, 8, 600) == 600  # only the reserve left -> wait for reset
+
+
+def test_mock_history():
+    m = MockSource(count=20)
+    pts = m.fetch_trace(m.tracks[5].base["hex"])
+    assert len(pts) == 90 and all(a[0] < b[0] for a, b in zip(pts, pts[1:]))
+    assert m.fetch_trace("000000") == []

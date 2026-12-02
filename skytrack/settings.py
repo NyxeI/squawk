@@ -90,6 +90,15 @@ class Settings:
         self.sync()
 
     @property
+    def adsblol_key(self) -> str:
+        return self._get("adsblol/api_key", "", str)
+
+    @adsblol_key.setter
+    def adsblol_key(self, v: str):
+        self.q.setValue("adsblol/api_key", v)
+        self.sync()
+
+    @property
     def geometry(self):
         return self.q.value("window/geometry")
 

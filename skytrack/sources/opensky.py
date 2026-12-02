@@ -6,7 +6,7 @@ import math
 import threading
 import time
 
-from skytrack.sources.base import (EMERGENCY_SQUAWKS, MAX_RADIUS_NM, RateLimiter,
+from skytrack.sources.base import (EMERGENCY_SQUAWKS, MAX_RADIUS_NM, Quota, RateLimiter,
                                    Source, SourceError, http_request)
 
 API = "https://opensky-network.org/api"
@@ -68,6 +68,22 @@ def parse_opensky(data) -> list[dict]:
     return out
 
 
+def parse_opensky_track(data) -> list[list]:
+    """/tracks/all -> [[unix_time, lat, lon, alt_ft|None], ...].
+    Path rows are [time, lat, lon, baro_altitude_m, true_track, on_ground]."""
+    if not isinstance(data, dict):
+        return []
+    out = []
+    for r in data.get("path") or []:
+        if not isinstance(r, list) or len(r) < 3 or r[1] is None or r[2] is None:
+            continue
+        on_ground = len(r) > 5 and bool(r[5])
+        alt = r[3] if len(r) > 3 else None
+        out.append([float(r[0]), float(r[1]), float(r[2]),
+                    None if (on_ground or alt is None) else max(0, int(round(alt * M_TO_FT)))])
+    return out
+
+
 def clamp_bbox(lat, lon, radius_nm, bbox):
     """Intersect the view bbox with the square around the (capped) query circle."""
     r = min(radius_nm, MAX_RADIUS_NM)
@@ -116,14 +132,24 @@ class OpenSkySource(Source):
             self.notice = ("OpenSky anonymous: 400 credits/day and 10 s resolution — "
                            "the daily quota runs out after a few hours of polling.")
         self.limiter = RateLimiter(self.min_spacing)
+        self.quota = Quota()  # OpenSky reports remaining credits, but no reset time
         self._last: list[dict] = []
 
-    def _get(self, params) -> dict:
+    def _get(self, params, path="/states/all") -> dict:
         headers = {}
         if self.auth:
             headers["Authorization"] = f"Bearer {self.auth.token()}"
-        return http_request("GET", f"{API}/states/all", self.name, self.limiter,
+        return http_request("GET", f"{API}{path}", self.name, self.limiter, self.quota,
                             params=params, headers=headers)
+
+    def fetch_trace(self, hex_):
+        try:
+            data = self._get({"icao24": hex_.lstrip("~"), "time": 0}, path="/tracks/all")
+        except SourceError as e:
+            if "HTTP 404" in e.message:
+                return []  # no track for this aircraft
+            raise
+        return parse_opensky_track(data)
 
     def fetch_area(self, lat, lon, radius_nm, bbox):
         s, w, n, e = clamp_bbox(lat, lon, radius_nm, bbox)

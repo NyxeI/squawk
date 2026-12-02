@@ -19,7 +19,7 @@ from PySide6.QtWidgets import (QApplication, QComboBox, QDialog, QDialogButtonBo
                                QLabel, QLineEdit, QMainWindow, QSizePolicy, QSpinBox, QToolBar, QWidget)
 
 from skytrack import USER_AGENT, __version__
-from skytrack.backoff import Backoff
+from skytrack.backoff import Backoff, quota_interval
 from skytrack.bridge import Bridge
 from skytrack.settings import Settings
 from skytrack.sources import SOURCES, Source, SourceError, make_source
@@ -103,6 +103,15 @@ class SettingsDialog(QDialog):
         super().__init__(parent)
         self.setWindowTitle("SkyTrack settings")
         form = QFormLayout(self)
+        self.lolkey = QLineEdit(settings.adsblol_key)
+        self.lolkey.setEchoMode(QLineEdit.Password)
+        lol = QLabel("<b>adsb.lol API key</b> (optional) — without a key adsb.lol allows "
+                     "500 requests/day per IP. Free keys: "
+                     "<a href='https://www.adsb.lol/docs/'>adsb.lol/docs</a>")
+        lol.setOpenExternalLinks(True)
+        lol.setWordWrap(True)
+        form.addRow(lol)
+        form.addRow("API key", self.lolkey)
         cid, secret = settings.opensky_credentials
         self.cid = QLineEdit(cid)
         self.secret = QLineEdit(secret)
@@ -110,8 +119,8 @@ class SettingsDialog(QDialog):
         form.addRow(QLabel("<b>OpenSky API client</b> (optional — leave empty for anonymous)"))
         form.addRow("Client ID", self.cid)
         form.addRow("Client secret", self.secret)
-        warn = QLabel("⚠ The client ID and secret are stored in <b>plain text</b> in "
-                      f"<code>{settings.q.fileName()}</code>.")
+        warn = QLabel("⚠ Keys and secrets are stored in <b>plain text</b> in "
+                      f"<code>{settings.q.fileName()}</code> (readable only by you).")
         warn.setWordWrap(True)
         form.addRow(warn)
         bb = QDialogButtonBox(QDialogButtonBox.Save | QDialogButtonBox.Cancel)
@@ -121,6 +130,9 @@ class SettingsDialog(QDialog):
 
     def credentials(self):
         return self.cid.text().strip(), self.secret.text().strip()
+
+    def adsblol_key(self):
+        return self.lolkey.text().strip()
 
 
 # ---------------------------------------------------------------- main window
@@ -147,6 +159,7 @@ class MainWindow(QMainWindow):
         self.next_at: float | None = None
         self.error: str | None = None
         self.count = 0
+        self.history: dict[str, tuple[float, list]] = {}  # hex -> (fetched_at, points)
         self.source: Source = self._create_source(self.settings.source)
 
         self._build_ui()
@@ -164,7 +177,8 @@ class MainWindow(QMainWindow):
     def _create_source(self, key: str) -> Source:
         if self.mock:
             return MockSource(count=self.args.mock_count, outage=self.args.mock_outage)
-        return make_source(key, *self.settings.opensky_credentials)
+        return make_source(key, *self.settings.opensky_credentials,
+                           adsblol_key=self.settings.adsblol_key)
 
     def _build_ui(self):
         tb = QToolBar("Main", self, movable=False)
@@ -225,6 +239,7 @@ class MainWindow(QMainWindow):
         self.bridge.viewChanged.connect(self._on_view_changed)
         self.bridge.searchRequested.connect(self.search)
         self.bridge.statsChanged.connect(self._on_stats)
+        self.bridge.selected.connect(self._on_selected)
 
         self.webview = QWebEngineView(self)
         self.webview.setPage(self.page)
@@ -254,7 +269,20 @@ class MainWindow(QMainWindow):
     # ------------------------------------------------------------ poller
     @property
     def interval(self) -> float:
+        """The user's interval, respecting the source minimum."""
         return max(self.source.min_interval, float(self.interval_box.value()))
+
+    @property
+    def effective_interval(self) -> float:
+        """The interval actually used: stretched so a server-reported quota lasts."""
+        q = self.source.quota
+        if not q or not q.known:
+            return self.interval
+        return quota_interval(self.interval, q.remaining, q.seconds_to_reset())
+
+    @property
+    def quota_paced(self) -> bool:
+        return self.effective_interval > self.interval + 0.5
 
     def _schedule(self, delay: float):
         self.next_at = time.monotonic() + delay
@@ -268,7 +296,10 @@ class MainWindow(QMainWindow):
             self.pending = True  # refetch once the running one returns
             return
         now = time.monotonic()
-        earliest = self.last_start + self.source.min_spacing
+        spacing = self.source.min_spacing
+        if self.quota_paced:  # panning must not burn a scarce quota either
+            spacing = max(spacing, min(self.effective_interval, 10.0))
+        earliest = self.last_start + spacing
         if self.backoff.active and self.next_at is not None:
             earliest = max(earliest, self.next_at)
         if now < earliest - 0.01:
@@ -301,7 +332,7 @@ class MainWindow(QMainWindow):
         if self.pending:
             self.request_fetch()
         else:
-            self._schedule(self.interval)
+            self._schedule(self.effective_interval)
         self._update_status()
 
     def _on_fetch_failed(self, gen, e: SourceError):
@@ -310,7 +341,7 @@ class MainWindow(QMainWindow):
         self.in_flight = False
         self.pending = False
         wait = self.backoff.fail(self.interval, e.retry_after)
-        self.error = f"{e.message} — retrying in {wait:.0f} s"
+        self.error = f"{e.message} — retrying in {_fmt_s(wait)}"
         log.warning(self.error)
         self.js(f"App.setError({json.dumps(e.message)})")
         self._schedule(wait)
@@ -331,7 +362,7 @@ class MainWindow(QMainWindow):
     def _on_interval_changed(self, value: int):
         self.settings.set_interval(self.source.key, value)
         if not self.in_flight and not self.backoff.active and self.last_update is not None:
-            remaining = self.last_update + self.interval - time.monotonic()
+            remaining = self.last_update + self.effective_interval - time.monotonic()
             self._schedule(max(0.0, remaining))
 
     def _switch_source(self, key: str):
@@ -357,9 +388,37 @@ class MainWindow(QMainWindow):
         dlg = SettingsDialog(self.settings, self)
         if dlg.exec() == QDialog.Accepted:
             self.settings.opensky_credentials = dlg.credentials()
+            self.settings.adsblol_key = dlg.adsblol_key()
             self.settings.sync()
-            if self.source.key == "opensky":
-                self._switch_source("opensky")
+            self._switch_source(self.source.key)
+
+    # ------------------------------------------------------------ flight history
+    HISTORY_TTL_S = 300
+
+    def _on_selected(self, hex_: str):
+        if not hex_:
+            return
+        cached = self.history.get(hex_)
+        if cached and time.monotonic() - cached[0] < self.HISTORY_TTL_S:
+            self._send_history(hex_, cached[1], None)
+            return
+        self.js(f"App.setHistory({json.dumps(hex_)}, {{\"loading\": true}})")
+        src, gen = self.source, self.gen
+        job = Job(lambda: src.fetch_trace(hex_))
+        job.signals.done.connect(lambda pts: self._on_history(gen, hex_, pts, None))
+        job.signals.failed.connect(lambda e: self._on_history(gen, hex_, None, e))
+        self._start(job)
+
+    def _on_history(self, gen, hex_, points, err):
+        if gen != self.gen:
+            return
+        if err is None:
+            self.history[hex_] = (time.monotonic(), points)
+        self._send_history(hex_, points, err.message if err else None)
+
+    def _send_history(self, hex_, points, error):
+        payload = {"points": points or [], "error": error}
+        self.js(f"App.setHistory({json.dumps(hex_)}, {json.dumps(payload)})")
 
     def search(self, query: str):
         query = query.strip()
@@ -391,6 +450,12 @@ class MainWindow(QMainWindow):
             parts.append("waiting for data…")
         else:
             parts.append(f"updated {time.monotonic() - self.last_update:.0f} s ago")
+        q = self.source.quota
+        if q and q.known:
+            text = f"quota {q.remaining:,}" + (f"/{q.limit:,}" if q.limit else "") + " left"
+            if self.quota_paced:
+                text += f" — refreshing every {_fmt_s(self.effective_interval)} to make it last"
+            parts.append(text)
         if self.error:
             parts.append(f"⚠ {self.error}")
         self.status_label.setText(" · ".join(parts))
@@ -419,6 +484,10 @@ class MainWindow(QMainWindow):
             self.page.runJavaScript("JSON.stringify(App.stats())", 0, done)
         else:
             done(None)
+
+
+def _fmt_s(s: float) -> str:
+    return f"{s:.0f} s" if s < 90 else f"{s / 60:.0f} min" if s < 5400 else f"{s / 3600:.1f} h"
 
 
 def _outage(v: str):

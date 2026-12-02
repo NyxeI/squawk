@@ -64,7 +64,47 @@ def _retry_after(resp: requests.Response) -> float | None:
     return None
 
 
-def http_request(method: str, url: str, name: str, limiter: RateLimiter | None = None, **kw):
+class Quota:
+    """Server-reported request quota, read from rate-limit response headers."""
+
+    def __init__(self):
+        self.limit: int | None = None
+        self.remaining: int | None = None
+        self.reset_at: float | None = None  # monotonic time when the window resets
+        self.window_s: float | None = None
+        self.updated: float | None = None
+
+    @staticmethod
+    def _first_int(v):
+        m = re.match(r"\s*(\d+)", v or "")
+        return int(m.group(1)) if m else None
+
+    def update(self, headers) -> None:
+        rem = headers.get("x-ratelimit-remaining") or headers.get("X-Rate-Limit-Remaining")
+        rem = self._first_int(rem)
+        if rem is None:
+            return
+        now = time.monotonic()
+        self.remaining, self.updated = rem, now
+        lim = headers.get("x-ratelimit-limit") or ""
+        self.limit = self._first_int(lim) or self.limit
+        w = re.search(r"w=(\d+)", lim)
+        self.window_s = float(w.group(1)) if w else self.window_s
+        reset = self._first_int(headers.get("x-ratelimit-reset"))
+        self.reset_at = now + reset if reset is not None else None
+
+    @property
+    def known(self) -> bool:
+        return self.remaining is not None
+
+    def seconds_to_reset(self) -> float | None:
+        if self.reset_at is None:
+            return None
+        return max(0.0, self.reset_at - time.monotonic())
+
+
+def http_request(method: str, url: str, name: str, limiter: RateLimiter | None = None,
+                 quota: Quota | None = None, **kw):
     """Perform an HTTP request and return decoded JSON, raising SourceError on any failure."""
     if limiter:
         limiter.wait()
@@ -75,6 +115,8 @@ def http_request(method: str, url: str, name: str, limiter: RateLimiter | None =
         raise SourceError(f"{name}: request timed out") from None
     except requests.RequestException as e:
         raise SourceError(f"{name}: network error ({type(e).__name__})") from None
+    if quota is not None:
+        quota.update(resp.headers)
     if resp.status_code == 429:
         raise SourceError(f"{name}: rate limited (HTTP 429)", _retry_after(resp))
     if resp.status_code >= 400:
@@ -119,6 +161,7 @@ class Source(ABC):
     min_interval: float = 2.0  # smallest allowed poll interval (s)
     min_spacing: float = 1.0  # smallest gap between two area fetches (s), e.g. on rapid panning
     notice: str = ""  # optional warning shown in the UI
+    quota: Quota | None = None  # filled from response headers when the server reports one
 
     @abstractmethod
     def fetch_area(self, lat: float, lon: float, radius_nm: float,
@@ -128,6 +171,11 @@ class Source(ABC):
     @abstractmethod
     def lookup_one(self, kind: str, value: str) -> list[dict]:
         """kind is 'hex', 'callsign' or 'reg'."""
+
+    def fetch_trace(self, hex_: str) -> list[list]:
+        """Positions of the aircraft's current flight before now, oldest first:
+        [[unix_time, lat, lon, alt_ft_or_None], ...]. Empty if the source has no history."""
+        return []
 
     def lookup(self, query: str) -> list[dict]:
         for kind, value in classify_query(query):

@@ -20,3 +20,17 @@ class Backoff:
 
     def success(self) -> None:
         self.delay = 0.0
+
+
+def quota_interval(interval_s: float, remaining: int | None, reset_s: float | None,
+                   reserve: int = 10) -> float:
+    """Poll interval that makes a server quota last until its window resets.
+
+    ``reserve`` requests are kept back for searches and flight history. Returns the user's
+    interval when the server reports no quota or no reset time."""
+    if remaining is None or reset_s is None:
+        return interval_s
+    usable = remaining - reserve
+    if usable <= 0:
+        return max(interval_s, reset_s)  # wait for the next window
+    return max(interval_s, reset_s / usable)

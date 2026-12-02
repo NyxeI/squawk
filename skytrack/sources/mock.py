@@ -126,6 +126,19 @@ class MockSource(Source):
         t = self._check()
         return [a for a in self.all(t) if distance_nm(lat, lon, a["lat"], a["lon"]) <= radius_nm]
 
+    def fetch_trace(self, hex_):
+        """The last 30 minutes of the simulated orbit, every 20 s."""
+        t = self._check()
+        tr = next((tr for tr in self.tracks if tr.base["hex"] == hex_), None)
+        if tr is None or tr.gs <= 0:
+            return []
+        now = time.time()
+        out = []
+        for back in range(1800, 0, -20):
+            a = tr.at(t - back)
+            out.append([round(now - back, 1), a["lat"], a["lon"], a["alt_ft"]])
+        return out
+
     def lookup_one(self, kind, value):
         t = self._check()
         field = {"hex": "hex", "callsign": "callsign", "reg": "reg"}[kind]
