@@ -24,6 +24,7 @@ from squawk.bridge import Bridge
 from squawk.settings import Settings
 from squawk.sources import SOURCES, Source, SourceError, make_source
 from squawk.sources.mock import MockSource
+from squawk.sources.routes import MockRoutes, RouteLookup, is_route_callsign, route_plausible
 
 log = logging.getLogger("squawk")
 ROOT = Path(__file__).resolve().parent.parent
@@ -160,6 +161,9 @@ class MainWindow(QMainWindow):
         self.error: str | None = None
         self.count = 0
         self.history: dict[str, tuple[float, list]] = {}  # hex -> (fetched_at, points)
+        self.known: dict[str, dict] = {}  # hex -> latest aircraft dict (area + search results)
+        self.routes = MockRoutes() if self.mock else RouteLookup()
+        self.route_cache: dict[str, tuple[float, dict | None]] = {}  # callsign -> (at, route)
         self.source: Source = self._create_source(self.settings.source)
 
         self._build_ui()
@@ -328,6 +332,7 @@ class MainWindow(QMainWindow):
         self.backoff.success()
         self.error = None
         self.last_update = time.monotonic()
+        self.known = {a["hex"]: a for a in aircraft}
         self.js(f"App.update({json.dumps({'aircraft': aircraft, 'source': self.source.name})})")
         if self.pending:
             self.request_fetch()
@@ -398,6 +403,7 @@ class MainWindow(QMainWindow):
     def _on_selected(self, hex_: str):
         if not hex_:
             return
+        self._lookup_route(hex_)
         cached = self.history.get(hex_)
         if cached and time.monotonic() - cached[0] < self.HISTORY_TTL_S:
             self._send_history(hex_, cached[1], None)
@@ -420,6 +426,36 @@ class MainWindow(QMainWindow):
         payload = {"points": points or [], "error": error}
         self.js(f"App.setHistory({json.dumps(hex_)}, {json.dumps(payload)})")
 
+    # ------------------------------------------------------------ flight route
+    ROUTE_TTL_S = 6 * 3600  # in memory only; routes per callsign rarely change within a day
+
+    def _lookup_route(self, hex_: str):
+        a = self.known.get(hex_) or {}
+        cs = (a.get("callsign") or "").strip().upper()
+        if not is_route_callsign(cs):
+            self._send_route(hex_, None, None, a)
+            return
+        cached = self.route_cache.get(cs)
+        if cached and time.monotonic() - cached[0] < self.ROUTE_TTL_S:
+            self._send_route(hex_, cached[1], None, a)
+            return
+        self.js(f"App.setRoute({json.dumps(hex_)}, {{\"loading\": true}})")
+        routes = self.routes
+        job = Job(lambda: routes.fetch(cs))
+        job.signals.done.connect(lambda r: self._on_route(hex_, cs, r, None))
+        job.signals.failed.connect(lambda e: self._on_route(hex_, cs, None, e))
+        self._start(job)
+
+    def _on_route(self, hex_, cs, route, err):
+        if err is None:
+            self.route_cache[cs] = (time.monotonic(), route)
+        self._send_route(hex_, route, err.message if err else None, self.known.get(hex_) or {})
+
+    def _send_route(self, hex_, route, error, a):
+        payload = {"route": route, "error": error, "source": self.routes.name,
+                   "plausible": route_plausible(route, a.get("lat"), a.get("lon")) if route else None}
+        self.js(f"App.setRoute({json.dumps(hex_)}, {json.dumps(payload)})")
+
     def search(self, query: str):
         query = query.strip()
         if not query:
@@ -440,6 +476,7 @@ class MainWindow(QMainWindow):
             self.js(f"App.toast({json.dumps('Not currently tracked: ' + query)})")
             return
         self.statusBar().showMessage(f"Found {hits[0].get('callsign') or hits[0]['hex']}", 5000)
+        self.known.update((a["hex"], a) for a in hits)
         payload = json.dumps({"aircraft": hits, "source": self.source.name, "merge": True})
         self.js(f"App.update({payload}); App.focus({json.dumps(hits[0]['hex'])})")
 

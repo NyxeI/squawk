@@ -62,6 +62,14 @@ body { font: 13px/1.35 system-ui, "Noto Sans", "DejaVu Sans", sans-serif; color:
 #p-badges .mil { background: #4a5a2a; }
 #p-badges .gnd { background: #77808a; }
 #p-badges .stale { background: #9aa1a8; }
+#p-badges .unconf { background: #c77c02; }
+#p-route { padding: 8px 14px 2px; }
+#p-route .codes { font-size: 18px; font-weight: 700; letter-spacing: .5px; }
+#p-route .arrow { color: #8a939b; margin: 0 8px; font-weight: 400; }
+#p-route .cities { color: #5c6670; font-size: 12px; }
+#p-route.unconf .codes { color: #8a6a2a; }
+#p-credit { color: #8a939b; font-size: 11px; padding: 0 14px 10px; }
+.airport-label { font-weight: 700; font-size: 11px; padding: 0 4px; }
 #p-fields { width: 100%; border-collapse: collapse; margin: 4px 0 8px; }
 #p-fields th { text-align: left; font-weight: 500; color: #5c6670; padding: 4px 8px 4px 14px;
                white-space: nowrap; vertical-align: top; }

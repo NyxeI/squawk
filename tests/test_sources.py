@@ -6,7 +6,7 @@ import pytest
 
 from squawk.backoff import Backoff
 from squawk.sources.adsbx_v2 import ADSB_FI, ADSB_LOL, AIRPLANES_LIVE, ADSBXSource, parse_adsbx
-from squawk.sources.base import RateLimiter, classify_query
+from squawk.sources.base import RateLimiter, SourceError, classify_query
 from squawk.sources.mock import MockSource, distance_nm
 from squawk.sources.opensky import clamp_bbox, parse_opensky
 
@@ -234,3 +234,84 @@ def test_mock_history():
     pts = m.fetch_trace(m.tracks[5].base["hex"])
     assert len(pts) == 90 and all(a[0] < b[0] for a, b in zip(pts, pts[1:]))
     assert m.fetch_trace("000000") == []
+
+
+# ------------------------------------------------------------------ routes
+# Fixtures are hand-written in adsbdb's response shape with invented callsigns: adsbdb's route
+# data may not be republished, so no recorded responses are kept in the repo.
+from squawk.sources import routes as rt  # noqa: E402
+
+
+def test_route_callsign_filter():
+    for cs in ["DLH400", "BAW911U", "AUA42", "EWG1AB", " dlh9 "]:
+        assert rt.is_route_callsign(cs), cs
+    for cs in [None, "", "DINNA", "DABCD", "D-AIMA", "N123AB", "MAYDAY1", "DLH12345"]:
+        assert not rt.is_route_callsign(cs), cs
+
+
+def test_parse_adsbdb_route():
+    r = rt.parse_adsbdb_route(load("adsbdb_route_example.json"))
+    assert r["callsign"] == "TST123" and r["callsign_iata"] == "TS123"
+    assert r["airline"] == {"name": "Test Air (fictional)", "icao": "TST", "iata": "TS"}
+    assert r["origin"] == {"icao": "EDDF", "iata": "FRA", "name": "Frankfurt am Main Airport",
+                           "city": "Frankfurt am Main", "country": "DE",
+                           "lat": 50.0333, "lon": 8.5706}
+    assert r["destination"]["iata"] == "JFK" and r["midpoint"] is None
+    m = rt.parse_adsbdb_route(load("adsbdb_route_midpoint.json"))
+    assert m["airline"] is None and m["midpoint"]["iata"] == "DXB"
+    for bad in [load("adsbdb_route_unknown.json"), None, [], {"response": {"flightroute": {}}},
+                {"response": {"flightroute": {"origin": {"latitude": "x"}, "destination": {}}}}]:
+        assert rt.parse_adsbdb_route(bad) is None
+
+
+def test_route_plausible():
+    r = rt.parse_adsbdb_route(load("adsbdb_route_example.json"))  # FRA -> JFK
+    assert rt.route_plausible(r, 50.03, 8.57)  # at the origin
+    assert rt.route_plausible(r, 54.5, -25.0)  # mid-Atlantic, near the great circle
+    assert rt.route_plausible(r, 40.7, -73.9)  # arriving
+    assert rt.route_plausible(r, None, None)  # no position: nothing contradicts it
+    assert not rt.route_plausible(r, 41.0, 28.0)  # Istanbul: far off the route
+    assert not rt.route_plausible(r, 34.0, -118.0)  # Los Angeles: far beyond JFK
+    m = rt.parse_adsbdb_route(load("adsbdb_route_midpoint.json"))  # LHR -> DXB -> SYD
+    assert rt.route_plausible(m, 41.0, 28.0)  # first leg passes Istanbul
+    assert rt.route_plausible(m, 5.0, 95.0)  # second leg over the Indian Ocean
+    assert not rt.route_plausible(m, 40.6, -73.8)  # New York
+
+
+class _Resp:
+    def __init__(self, status, body):
+        self.status_code, self._body, self.headers = status, body, {}
+
+    def json(self):
+        return self._body
+
+
+def test_route_lookup_http(monkeypatch):
+    calls = []
+
+    def fake(status, body):
+        def request(method, url, **kw):
+            calls.append(url)
+            return _Resp(status, body)
+        monkeypatch.setattr(rt.http_request.__globals__["_session"](), "request", request)
+
+    lookup = rt.RouteLookup(RateLimiter(0))
+    fake(200, load("adsbdb_route_example.json"))
+    assert lookup.fetch("tst123")["destination"]["iata"] == "JFK"
+    assert calls[-1] == "https://api.adsbdb.com/v0/callsign/TST123"
+    fake(404, load("adsbdb_route_unknown.json"))
+    assert lookup.fetch("TST124") is None  # unknown is a normal result, not an error
+    n = len(calls)
+    assert lookup.fetch("DINNA") is None and len(calls) == n  # not looked up at all
+    fake(500, {})
+    with pytest.raises(SourceError):
+        lookup.fetch("TST125")
+
+
+def test_mock_routes():
+    m = rt.MockRoutes()
+    r = m.fetch("DLH400")
+    assert r and "FRA" in (r["origin"]["iata"], r["destination"]["iata"])
+    assert m.fetch("DLH400") == r  # deterministic
+    assert m.fetch("DINNA") is None
+    assert sum(m.fetch(f"DLH{i}") is None for i in range(1, 200)) in range(10, 60)

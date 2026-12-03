@@ -1,7 +1,8 @@
 # Squawk — project status
 
-Last updated: **2026-12-02**, at the end of the first build session. Version 0.1.0, branch `main`,
-no remote.
+Last updated: **2026-12-03**, second session. Version 0.1.0, branch `main`, public remote
+https://github.com/NyxeI/squawk (pushed 2026-12-03 at `ccb53ae`; the route feature below is
+not committed or pushed yet unless git says otherwise).
 
 ## Where things stand
 
@@ -20,6 +21,7 @@ started. The user has run the app and said it "looks good already".
 | **Quota pacing** from rate-limit headers; quota shown in status bar | done (beyond spec) |
 | Settings: source, interval per source, last view, window geometry, adsb.lol key, OpenSky client | done |
 | install.sh (venv, launcher, .desktop, icon, `--uninstall`), README, GPL-3.0 license | done |
+| **Flight route** (origin → destination, airline, remaining distance, map line, plausibility) | done 2026-12-03 |
 | Security: navigation locked to local page; settings file 0600, folder 0700 | done |
 
 ## Verified (2026-12-02)
@@ -39,7 +41,26 @@ started. The user has run the app and said it "looks good already".
   `desktop-file-validate` passes.
 - Rename to Squawk: settings migration tested; all checks above re-run after the rename.
 
+## Verified (2026-12-03, route feature)
+
+- `pytest`: 26 passed (new: callsign filter, adsbdb parser, plausibility incl. multi-leg,
+  404 → unknown, mock routes).
+- `tools/ui_checks.py interaction`: all pass, incl. route header/rows/map line on select and
+  line removed on deselect; no JS errors.
+- Live: adsb.fi + adsbdb, 3 airliners near FRA (AFR95LE CDG→CPH, CPA291 HKG→BRU,
+  BAW911U FRA→LHR), all plausible.
+
 ## Data source findings (December 2026)
+
+- **Routes, adsb.lol `/api/0/routeset`:** request body matches the OpenAPI schema
+  (`{"planes":[{callsign,lat,lng}]}`), but on 2026-12-03 it answered **HTTP 201 with an empty
+  body** for stale and live callsigns. Not used.
+- **Routes, adsbdb.com `GET /v0/callsign/{CS}`:** no key, no documented rate limit, no
+  rate-limit headers. Unknown callsign → 404 `{"response":"unknown callsign"}`. Some routes
+  have a `midpoint`. The route data (David Taylor / Jim Mason) **may not be copied, published or
+  put into other databases** without permission: Squawk shows live lookups only, caches in
+  memory, and the test fixtures are invented. `/v0/aircraft/{hex}?callsign=` exists too
+  (aircraft + route in one call) but isn't used.
 
 - **adsb.lol:** 500 requests/day per IP without a key. The daily window is a fixed 24 h bucket,
   and bursts are allowed within it. Headers: `x-ratelimit-limit: 500, 500;w=86400`,
@@ -76,14 +97,12 @@ started. The user has run the app and said it "looks good already".
 ## Open items
 
 **Need the user:**
-1. Set the real repo URL in `squawk/__init__.py` (`REPO_URL`). It is sent in every API and tile
-   request and is still a placeholder.
-2. Create a remote and push. Git authorship is `Nyxel <>`; a real or noreply email can be set
-   before the first push.
-3. Optional: get an adsb.lol API key (adhoc form or feeder), or email airplanes.live.
-4. Optional cleanup: delete the old folders `~/.config/SkyTrack`, `~/.cache/SkyTrack` and
+1. Review, commit and push the route feature. (Done already: the remote exists and `REPO_URL`
+   points at the GitHub repo.) Commits stay `Nyxel <>` (empty email), so GitHub doesn't link them.
+2. Optional: get an adsb.lol API key (adhoc form or feeder), or email airplanes.live.
+3. Optional cleanup: delete the old folders `~/.config/SkyTrack`, `~/.cache/SkyTrack` and
    `~/.local/share/SkyTrack`. Settings are copied to the new location on first start.
-5. Restart the app. A window running pre-fix code (adsb.lol every 5 s) was still open at the
+4. Restart the app. A window running pre-fix code (adsb.lol every 5 s) was still open at the
    end of the session and used up the shared adsb.lol quota.
 
 **Not verified yet:**
@@ -92,6 +111,9 @@ started. The user has run the app and said it "looks good already".
 - OAuth2 login for OpenSky with real client credentials (no account was available).
 
 **Known limitations:**
+- Routes are the *usual* route per callsign and can be wrong; the plausibility check (within
+  max(150 nm, 20 % of route length) of the great circle) only catches gross mismatches.
+  Plausibility is computed once at selection, not re-checked while the panel stays open.
 - While the adsb.lol quota is used up, history is unavailable for the adsb.fi and
   airplanes.live sources too, because their history comes from adsb.lol.
 - History on anonymous OpenSky can take up to 10 s (one request per 10 s).
@@ -106,7 +128,6 @@ The data-accuracy items were discussed with the user and offered, but not yet ch
    (`alt_geom`) alongside.
 3. Position source (ADS-B / MLAT / TIS-B) and accuracy (`nac_p`) in the details panel. The data
    is in the API responses but currently dropped by the parser.
-4. Remaining Phase 2 from `SPEC.md` §1: likely route (adsb.lol `/api/0/routeset`, free path,
-   check live first), photo with credit (Planespotters), Follow mode, filters, unit toggle,
+4. Remaining Phase 2 from `SPEC.md` §1 (the route is done, via adsbdb): photo with credit (Planespotters), Follow mode, filters, unit toggle,
    dark theme.
 5. Later: Flatpak or AppImage.

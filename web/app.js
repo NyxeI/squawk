@@ -10,7 +10,7 @@ const App = (() => {
   const TRAIL_MAX = 500;
   const NM = 1852;
 
-  let map = null, bridge = null, layer = null, trailLine = null;
+  let map = null, bridge = null, layer = null, trailLine = null, routeLayer = null;
   let selected = null, lastSuccess = 0, debounce = null;
   const store = new Map();  // hex -> {d, marker, rot, el, shape, color, trail, lastSeen}
 
@@ -62,6 +62,7 @@ const App = (() => {
     map.attributionControl.setPrefix(`Squawk ${esc(cfg.version)} · Leaflet`);
     layer = L.layerGroup().addTo(map);
     trailLine = L.polyline([], {color: "#d6336c", weight: 2.5, opacity: .85, interactive: false}).addTo(map);
+    routeLayer = L.layerGroup().addTo(map);
 
     map.on("moveend", () => { clearTimeout(debounce); debounce = setTimeout(sendView, 500); });
     const zoomClass = () => {
@@ -195,6 +196,7 @@ const App = (() => {
     e.el.classList.add("sel");
     e.marker.setZIndexOffset(10000);
     drawTrail();
+    drawRoute();
     $("panel").hidden = false;
     showDetails();
     if (bridge) bridge.select(hex);
@@ -206,6 +208,7 @@ const App = (() => {
     if (e) { e.el.classList.remove("sel"); e.marker.setZIndexOffset(e.d.emergency ? 5000 : 0); }
     selected = null;
     trailLine.setLatLngs([]);
+    routeLayer.clearLayers();
     $("panel").hidden = true;
     if (bridge && !silent) bridge.select("");
   }
@@ -247,6 +250,109 @@ const App = (() => {
                         : "only since this session";
   }
 
+  // ------------------------------------------------------------ flight route
+  // route = usual origin/destination for the callsign, looked up by Python on select:
+  // {state: "loading"|"none"|"error"|"ok", route, plausible, error, source}
+  function setRoute(hex, r) {
+    const e = store.get(hex);
+    if (!e) return;
+    if (r.loading) e.route = {state: "loading"};
+    else if (r.error) e.route = {state: "error", error: r.error};
+    else if (!r.route) e.route = {state: "none"};
+    else e.route = {state: "ok", route: r.route, plausible: r.plausible !== false, source: r.source};
+    if (hex === selected) { drawRoute(); showDetails(); }
+  }
+
+  const rad = (x) => x * Math.PI / 180, deg = (x) => x * 180 / Math.PI;
+
+  function distNm(a, b) {
+    const p1 = rad(a.lat), p2 = rad(b.lat), dp = p2 - p1, dl = rad(b.lon - a.lon);
+    const h = Math.sin(dp / 2) ** 2 + Math.cos(p1) * Math.cos(p2) * Math.sin(dl / 2) ** 2;
+    return 2 * 3440.065 * Math.asin(Math.min(1, Math.sqrt(h)));
+  }
+
+  // Points along the great circle a -> b, longitudes unwrapped so the line never jumps 360°.
+  function greatCircle(a, b) {
+    const p1 = rad(a.lat), l1 = rad(a.lon), p2 = rad(b.lat), l2 = rad(b.lon);
+    const d = distNm(a, b) / 3440.065;
+    if (d < 1e-6) return [[a.lat, a.lon]];
+    const n = Math.max(2, Math.min(128, Math.ceil(d * 64)));
+    const out = [];
+    let prevLon = null;
+    for (let i = 0; i <= n; i++) {
+      const f = i / n, A = Math.sin((1 - f) * d) / Math.sin(d), B = Math.sin(f * d) / Math.sin(d);
+      const x = A * Math.cos(p1) * Math.cos(l1) + B * Math.cos(p2) * Math.cos(l2);
+      const y = A * Math.cos(p1) * Math.sin(l1) + B * Math.cos(p2) * Math.sin(l2);
+      const z = A * Math.sin(p1) + B * Math.sin(p2);
+      let lon = deg(Math.atan2(y, x));
+      if (prevLon !== null) while (lon - prevLon > 180) lon -= 360;
+      if (prevLon !== null) while (prevLon - lon > 180) lon += 360;
+      prevLon = lon;
+      out.push([deg(Math.atan2(z, Math.sqrt(x * x + y * y))), lon]);
+    }
+    return out;
+  }
+
+  function routeStops(r) {
+    return [r.origin].concat(r.midpoint ? [r.midpoint] : [], [r.destination]);
+  }
+  const apCode = (a) => a.iata || a.icao || "?";
+
+  function drawRoute() {
+    routeLayer.clearLayers();
+    const e = store.get(selected);
+    if (!e || !e.route || e.route.state !== "ok") return;
+    const stops = routeStops(e.route.route);
+    const color = e.route.plausible ? "#3b5bdb" : "#c77c02";
+    for (let i = 0; i < stops.length - 1; i++) {
+      L.polyline(greatCircle(stops[i], stops[i + 1]), {color, weight: 2, opacity: .7,
+                 dashArray: "6 6", interactive: false}).addTo(routeLayer);
+    }
+    for (const a of stops) {
+      L.circleMarker([a.lat, a.lon], {radius: 5, color, weight: 2, fillColor: "#fff", fillOpacity: 1})
+        .bindTooltip(esc(apCode(a)), {permanent: true, direction: "top", offset: [0, -6],
+                                      className: "airport-label"})
+        .addTo(routeLayer);
+    }
+  }
+
+  function airportText(a) {
+    const codes = [a.iata, a.icao].filter(Boolean).join(" / ");
+    return (a.name || apCode(a)) + (codes ? ` (${codes})` : "") + (a.country ? `, ${a.country}` : "");
+  }
+
+  function routeRows(e) {
+    const rt = e.route;
+    if (!rt) return [];
+    if (rt.state === "loading") return [["Route", "loading…"]];
+    if (rt.state === "none") return e.d.callsign ? [["Route", "unknown"]] : [];
+    if (rt.state === "error") return [["Route", `not available (${rt.error})`]];
+    const r = rt.route, rows = [["From", airportText(r.origin)]];
+    if (r.midpoint) rows.push(["Via", airportText(r.midpoint)]);
+    rows.push(["To", airportText(r.destination)]);
+    if (r.airline) rows.push(["Airline", r.airline.name + (r.callsign_iata ? ` · ${r.callsign_iata}` : "")]);
+    if (rt.plausible && !e.d.on_ground) {
+      const nm = distNm(e.d, r.destination);
+      rows.push(["Remaining", `≈ ${fmt(nm)} nm · ${fmt(nm * 1.852)} km (direct)`]);
+    }
+    return rows;
+  }
+
+  function showRouteHeader(e) {
+    const rt = e.route, box = $("p-route"), credit = $("p-credit");
+    const ok = rt && rt.state === "ok";
+    box.hidden = !ok;
+    credit.hidden = !ok;
+    if (!ok) return;
+    const r = rt.route;
+    $("p-route-from").textContent = apCode(r.origin);
+    $("p-route-to").textContent = (r.midpoint ? apCode(r.midpoint) + " → " : "") + apCode(r.destination);
+    $("p-route-cities").textContent = routeStops(r).map((a) => a.city || a.name || apCode(a)).join(" → ");
+    box.classList.toggle("unconf", !rt.plausible);
+    credit.textContent = `Route: usual route for this callsign, from ${rt.source}` +
+      (rt.plausible ? " — may be inaccurate." : " — doesn't match the aircraft's position.");
+  }
+
   function focus(hex) {
     const e = store.get(hex);
     if (!e) return;
@@ -269,6 +375,9 @@ const App = (() => {
     if (d.military) badges.push('<span class="mil">MILITARY</span>');
     if (d.on_ground) badges.push('<span class="gnd">ON GROUND</span>');
     if (age > STALE_AFTER_MS / 1000) badges.push('<span class="stale">STALE</span>');
+    if (e.route && e.route.state === "ok" && !e.route.plausible)
+      badges.push('<span class="unconf" title="The aircraft is far from this route">ROUTE UNCONFIRMED</span>');
+    showRouteHeader(e);
     $("p-badges").innerHTML = badges.join("");
 
     const dash = "—";
@@ -283,6 +392,7 @@ const App = (() => {
       ["Registration", d.reg || dash],
       ["Type", [d.type, d.desc].filter(Boolean).join(" — ") || dash],
       ["Operator", d.operator],
+      ...routeRows(e),
       ["Altitude", alt],
       ["Ground speed", gs],
       ["Vertical rate", vr],
@@ -345,6 +455,6 @@ const App = (() => {
   }
 
   // _debug is for automated tests only (tests/ and manual profiling).
-  return {init, update, focus, select, deselect, setError, toast, stats, setHistory,
-          _debug: () => ({map, store, trailLine})};
+  return {init, update, focus, select, deselect, setError, toast, stats, setHistory, setRoute,
+          _debug: () => ({map, store, trailLine, routeLayer})};
 })();

@@ -9,18 +9,11 @@ import time
 from pathlib import Path
 
 from squawk.sources.adsbx_v2 import parse_adsbx
-from squawk.sources.base import EMERGENCY_SQUAWKS, Source, SourceError
+from squawk.sources.base import EMERGENCY_SQUAWKS, Source, SourceError, distance_nm
 
 FIXTURES = Path(__file__).resolve().parents[2] / "tests" / "fixtures"
 CENTER = (50.0379, 8.5622)  # Frankfurt airport
 NM_PER_DEG = 60.0
-
-
-def distance_nm(lat1, lon1, lat2, lon2) -> float:
-    p1, p2 = math.radians(lat1), math.radians(lat2)
-    dp, dl = p2 - p1, math.radians(lon2 - lon1)
-    a = math.sin(dp / 2) ** 2 + math.cos(p1) * math.cos(p2) * math.sin(dl / 2) ** 2
-    return 2 * 3440.065 * math.asin(math.sqrt(min(1.0, a)))
 
 
 def _offset(lat, lon, north_nm, east_nm):

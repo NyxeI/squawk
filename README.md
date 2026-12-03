@@ -10,6 +10,9 @@ ADS-B data and needs no API keys.
   squawk, position and last seen. Values are shown in dual units.
 - The flight path of the selected aircraft since takeoff. It is loaded when you click the
   aircraft and then extended with every update.
+- The likely route of the selected flight: origin and destination airport, airline, remaining
+  distance, and a dashed great-circle line on the map. A route that doesn't fit the aircraft's
+  position is marked *ROUTE UNCONFIRMED*.
 - Search by callsign, registration or ICAO hex (`Ctrl+F`, then Enter).
 - Emergency squawks (7500/7600/7700) are shown in red with a pulse.
 - Source selector, refresh interval, and the last map view are remembered between launches.
@@ -62,6 +65,13 @@ the adsb.lol quota, and the result is cached for 5 minutes. With OpenSky, the pa
 OpenSky's `/tracks` endpoint, which uses OpenSky credits. On anonymous OpenSky it can take up
 to 10 s to appear.
 
+**Flight route:** ADS-B carries no flight plan, so origin and destination come from
+[adsbdb.com](https://www.adsbdb.com), looked up by callsign when you select an aircraft
+(one request per callsign, cached in memory for 6 hours, never saved to disk). It is the
+*usual* route for that callsign, not a filed flight plan, and can be wrong. Squawk therefore
+checks it against the aircraft's position. Only airline-style callsigns (e.g. `DLH400`) are
+looked up.
+
 The default refresh interval is 5 s. The minimum is 2 s for the ADSBx-style sources and 30 s
 for anonymous OpenSky. On HTTP 429, timeouts or network errors, Squawk backs off
 exponentially (×2, at most 60 s, or longer if the server asks), keeps the last data on the
@@ -71,6 +81,10 @@ When you zoom out beyond 250 nm, only a 250 nm circle around the map center is q
 
 Map tiles © [OpenStreetMap](https://www.openstreetmap.org/copyright) contributors.
 Leaflet © Vladimir Agafonkin (BSD-2-Clause, see `web/leaflet/LICENSE`).
+Flight routes via [adsbdb](https://github.com/mrjackwills/adsbdb). The route data is the work
+of David Taylor, Edinburgh and Jim Mason, Glasgow, and may not be copied, published, or
+incorporated into other databases without the explicit permission of David J Taylor,
+Edinburgh. Squawk only displays live lookups and doesn't store or redistribute them.
 
 ## Development
 

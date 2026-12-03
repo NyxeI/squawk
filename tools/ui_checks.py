@@ -83,9 +83,13 @@ if mode == "interaction":
     ctx = {}
 
     def pick():
-        js("""const d = App._debug(); const b = d.map.getBounds();
+        # prefer an aircraft that has a (mock) route, so the route display gets checked too
+        from squawk.sources.routes import MockRoutes
+        mr = MockRoutes()
+        routed = [h for h, a in w.known.items() if mr.fetch(a.get("callsign") or "")]
+        js(f"""const d = App._debug(); const b = d.map.getBounds(); const routed = new Set({json.dumps(routed)});
               for (const [h, e] of d.store) if (!e.d.on_ground && !e.d.emergency && e.d.callsign
-                  && b.contains([e.d.lat, e.d.lon])) { e.marker.fire('click'); return h; }
+                  && routed.has(h) && b.contains([e.d.lat, e.d.lon])) {{ e.marker.fire('click'); return h; }}
               return null;""", lambda h: (ctx.update(hex=h), log("clicked marker", h)))
     at(5, pick)
     at(6, lambda: state(lambda s: (
@@ -98,6 +102,15 @@ if mode == "interaction":
                      lambda r: (check("history loaded on select", r["trail"] >= 80 and
                                       r["fp"].startswith("since"), r),
                                 ctx.update(trail0=r["trail"]), shot("1b-history"))))
+    at(8.5, lambda: js("""const r = {}; for (const tr of document.querySelectorAll('#p-fields tr'))
+                             r[tr.cells[0].textContent] = tr.cells[1].textContent;
+                           const box = document.getElementById('p-route');
+                           return {from: r['From'], to: r['To'], airline: r['Airline'], header: !box.hidden,
+                                   codes: box.querySelector('.codes').textContent,
+                                   layers: App._debug().routeLayer.getLayers().length};""",
+                       lambda r: (check("route shown on select (header, rows, map line)",
+                                        r["header"] and "→" in r["codes"] and r["from"] and r["to"]
+                                        and r["layers"] >= 3, r), shot("1c-route"))))
     at(18, lambda: state(lambda s: check("trail grows over polls", s["trail"] > ctx["trail0"],
                                          f"{ctx['trail0']} -> {s['trail']}")))
     at(18.5, lambda: js("""const r = {}; for (const tr of document.querySelectorAll('#p-fields tr'))
@@ -111,6 +124,8 @@ if mode == "interaction":
         QTest.keyClick(w.webview.focusProxy() or w.webview, Qt.Key_Escape)
     at(19, esc)
     at(20, lambda: state(lambda s: check("Esc deselects", s["sel"] is None and not s["panel"], s)))
+    at(20.2, lambda: js("return App._debug().routeLayer.getLayers().length",
+                        lambda n: check("deselect removes route line", n == 0, n)))
     at(21, lambda: w.search("mayday1"))
     at(24, lambda: state(lambda s: (
         check("search selects + pans to MAYDAY1", s["panel"] and s["callsign"] == "MAYDAY1", s),

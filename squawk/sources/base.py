@@ -2,6 +2,7 @@
 """Common source interface, HTTP helper, errors and rate limiting."""
 from __future__ import annotations
 
+import math
 import re
 import threading
 import time
@@ -13,6 +14,14 @@ from squawk import HTTP_TIMEOUT_S, USER_AGENT
 
 EMERGENCY_SQUAWKS = {"7500", "7600", "7700"}
 MAX_RADIUS_NM = 250
+
+
+def distance_nm(lat1, lon1, lat2, lon2) -> float:
+    p1, p2 = math.radians(lat1), math.radians(lat2)
+    dp, dl = p2 - p1, math.radians(lon2 - lon1)
+    a = math.sin(dp / 2) ** 2 + math.cos(p1) * math.cos(p2) * math.sin(dl / 2) ** 2
+    return 2 * 3440.065 * math.asin(math.sqrt(min(1.0, a)))
+
 
 
 class SourceError(Exception):
@@ -104,8 +113,9 @@ class Quota:
 
 
 def http_request(method: str, url: str, name: str, limiter: RateLimiter | None = None,
-                 quota: Quota | None = None, **kw):
-    """Perform an HTTP request and return decoded JSON, raising SourceError on any failure."""
+                 quota: Quota | None = None, none_on: tuple[int, ...] = (), **kw):
+    """Perform an HTTP request and return decoded JSON, raising SourceError on any failure.
+    Status codes in ``none_on`` (e.g. 404 = "not known") return None instead of raising."""
     if limiter:
         limiter.wait()
     kw.setdefault("timeout", HTTP_TIMEOUT_S)
@@ -117,6 +127,8 @@ def http_request(method: str, url: str, name: str, limiter: RateLimiter | None =
         raise SourceError(f"{name}: network error ({type(e).__name__})") from None
     if quota is not None:
         quota.update(resp.headers)
+    if resp.status_code in none_on:
+        return None
     if resp.status_code == 429:
         raise SourceError(f"{name}: rate limited (HTTP 429)", _retry_after(resp))
     if resp.status_code >= 400:
