@@ -74,6 +74,13 @@ started. The user has run the app and said it "looks good already".
   `python-keyring` is not installed system-wide, so `python -m squawk` from the source tree
   keeps secrets in the INI. The `install.sh` venv has keyring and migrates on first start.
 
+## GitHub repository settings (2026-12-03)
+
+- Private vulnerability reporting: on (SECURITY.md points there).
+- Secret scanning and push protection: on.
+- Ruleset "Protect main" (id 28641281): `main` can't be force-pushed or deleted; normal
+  pushes work. Branch `hardening` was merged and deleted (never pushed).
+
 ## Data source findings (December 2026)
 
 - **Routes, adsb.lol `/api/0/routeset`:** request body matches the OpenAPI schema
@@ -121,9 +128,6 @@ started. The user has run the app and said it "looks good already".
 ## Open items
 
 **Need the user:**
-- Decide whether to turn on in GitHub: private vulnerability reporting (SECURITY.md points
-  there, so it should be on), secret scanning + push protection, and protection of `main`
-  against force-push and deletion. Not done yet.
 - Optional: `sudo pacman -S python-pysocks python-keyring` for SOCKS and keyring support
   when running from the source tree.
 1. Optional: get an adsb.lol API key (adhoc form or feeder), or email airplanes.live.
