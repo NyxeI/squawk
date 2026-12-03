@@ -1,8 +1,8 @@
 # Squawk — project status
 
-Last updated: **2026-12-03**, second session. Public remote https://github.com/NyxeI/squawk.
-`main` is released as **v0.1** (tag `v0.1`). The **privacy & hardening** work is on the local
-branch **`hardening`** (not pushed, not merged; the user decides).
+Last updated: **2026-12-03**, second session. Version **0.2.0**, public remote
+https://github.com/NyxeI/squawk. Releases: **v0.1** (MVP + flight routes) and **v0.2.0**
+(privacy & hardening, merged from branch `hardening`).
 
 ## Where things stand
 
@@ -23,7 +23,7 @@ started. The user has run the app and said it "looks good already".
 | install.sh (venv, launcher, .desktop, icon, `--uninstall`), README, GPL-3.0 license | done |
 | **Flight route** (origin → destination, airline, remaining distance, map line, plausibility) | done 2026-12-03 |
 | Security: navigation locked to local page; settings file 0600, folder 0700 | done |
-| **Privacy & hardening** (branch `hardening`): blurred area queries, UA without URL, proxy (fail closed), no cookies/storage/permissions, `squawk://` page without file access, CSP, HTTPS-only/no redirects/20 MB cap, input caps, keyring secrets, remember-position toggle, SECURITY.md | done 2026-12-03, not merged |
+| **Privacy & hardening** (branch `hardening`): blurred area queries, UA without URL, proxy (fail closed), no cookies/storage/permissions, `squawk://` page without file access, CSP, HTTPS-only/no redirects/20 MB cap, input caps, keyring secrets, remember-position toggle, SECURITY.md | done 2026-12-03, released in v0.2.0 |
 
 ## Verified (2026-12-02)
 
@@ -51,7 +51,7 @@ started. The user has run the app and said it "looks good already".
 - Live: adsb.fi + adsbdb, 3 airliners near FRA (AFR95LE CDG→CPH, CPA291 HKG→BRU,
   BAW911U FRA→LHR), all plausible.
 
-## Verified (2026-12-03, privacy & hardening, branch `hardening`)
+## Verified (2026-12-03, privacy & hardening, v0.2.0)
 
 - `pytest`: 54 passed (28 new in `tests/test_security.py`). After review, two fixes: a
   secret stored in the keyring is no longer dropped when Settings is saved during a run
@@ -121,9 +121,9 @@ started. The user has run the app and said it "looks good already".
 ## Open items
 
 **Need the user:**
-- Review the `hardening` branch, then merge, push and possibly release (v0.2). At that point,
-  also turn on in GitHub: private vulnerability reporting (SECURITY.md points there), secret
-  scanning + push protection, and protection of `main` against force-push and deletion.
+- Decide whether to turn on in GitHub: private vulnerability reporting (SECURITY.md points
+  there, so it should be on), secret scanning + push protection, and protection of `main`
+  against force-push and deletion. Not done yet.
 - Optional: `sudo pacman -S python-pysocks python-keyring` for SOCKS and keyring support
   when running from the source tree.
 1. Optional: get an adsb.lol API key (adhoc form or feeder), or email airplanes.live.
