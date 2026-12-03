@@ -53,7 +53,10 @@ started. The user has run the app and said it "looks good already".
 
 ## Verified (2026-12-03, privacy & hardening, branch `hardening`)
 
-- `pytest`: 52 passed (26 new in `tests/test_security.py`).
+- `pytest`: 54 passed (28 new in `tests/test_security.py`). After review, two fixes: a
+  secret stored in the keyring is no longer dropped when Settings is saved during a run
+  without keyring; OpenSky boxes that cross the date line (e.g. Fiji) no longer get cut at
+  ±180°.
 - `ui_checks`: interaction, outage, perf (max frame 133 ms, median 67 ms: no regression) and
   the new **security** mode all pass. Security mode: page served from `squawk://app/`, file
   reads blocked, eval and inline handlers blocked by CSP, no cookies or local storage,
@@ -140,6 +143,8 @@ started. The user has run the app and said it "looks good already".
 - OpenSky area queries now use the blurred circle's square as bbox, which is larger than the
   view. Small views stay at 1 credit (≤ 25 sq°); large views can land one credit tier higher
   (25–100 → 2, 100–400 → 3 credits per request).
+- Near the date line (blurred circle crosses ±180°) OpenSky gets a box spanning all
+  longitudes in that latitude band: more aircraft returned and 4 credits per request.
 - Routes are the *usual* route per callsign and can be wrong; the plausibility check (within
   max(150 nm, 20 % of route length) of the great circle) only catches gross mismatches.
   Plausibility is computed once at selection, not re-checked while the panel stays open.

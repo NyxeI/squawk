@@ -10,7 +10,7 @@ items: `STATUS.md`. Read it first and update it at the end of a session.**
 ```sh
 python -m squawk                 # live (default source adsb.fi)
 python -m squawk --mock          # offline simulated traffic (--mock-count N, --mock-outage A:B)
-python -m pytest -q              # 52 tests incl. offscreen smoke test (~7 s)
+python -m pytest -q              # 54 tests incl. offscreen smoke test (~7 s)
 
 # end-to-end UI checks, offscreen, with throwaway settings (modes: interaction | outage | perf | live SRC)
 # (modes: interaction | outage | perf | security | live SRC). Isolate the cache too, or tiles

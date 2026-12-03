@@ -278,8 +278,10 @@ def coarse_query(lat: float, lon: float, radius_nm: float,
     # bbox separately would leak a second, offset grid and so a finer position.
     dlat = r / 60.0
     dlon = min(180.0, r / (60.0 * max(0.05, math.cos(math.radians(slat)))))
-    sb = (max(-90.0, slat - dlat), max(-180.0, slon - dlon),
-          min(90.0, slat + dlat), min(180.0, slon + dlon))
+    w, e = slon - dlon, slon + dlon
+    if w < -180.0 or e > 180.0:  # crosses the date line; a bbox can't wrap, so take all longitudes
+        w, e = -180.0, 180.0
+    sb = (max(-90.0, slat - dlat), w, min(90.0, slat + dlat), e)
     return slat, slon, r, sb
 
 

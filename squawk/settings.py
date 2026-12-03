@@ -141,6 +141,8 @@ class Settings:
 
     def _set_secret(self, key: str, value: str) -> None:
         value = value or ""
+        if self.keyring is None and not value and self.q.value(f"keyring/{key}", False, bool):
+            return  # keyring unavailable this run: the empty field is not a deliberate delete
         stored = False
         if self.keyring is not None:
             try:

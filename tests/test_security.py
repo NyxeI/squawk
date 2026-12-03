@@ -38,8 +38,10 @@ def test_coarse_query_covers_view_and_hides_position():
             assert qr >= r + distance_nm(qlat, qlon, lat, lon) - 1e-9
         # the bbox is the square around the blurred circle, so it reveals nothing finer
         dlon = min(180.0, qr / (60 * max(0.05, math.cos(math.radians(qlat)))))
-        assert qb == pytest.approx((max(-90, qlat - qr / 60), max(-180, qlon - dlon),
-                                    min(90, qlat + qr / 60), min(180, qlon + dlon)))
+        w, e = qlon - dlon, qlon + dlon
+        if w < -180 or e > 180:
+            w, e = -180, 180
+        assert qb == pytest.approx((max(-90, qlat - qr / 60), w, min(90, qlat + qr / 60), e))
 
 
 def test_coarse_query_bbox_from_circle_only():
@@ -58,6 +60,15 @@ def test_coarse_query_same_cell_same_request():
 def test_coarse_query_wrapped_longitude():
     assert coarse_query(50.0, 370.2, 30, (49.7, 369.8, 50.3, 370.6)) == \
         coarse_query(50.0, 10.2, 30, (49.7, 9.8, 50.3, 10.6))
+
+
+def test_coarse_query_date_line():
+    # Fiji at 179.8°E: the center snaps to -180; the OpenSky box must still cover both sides
+    from squawk.sources.opensky import clamp_bbox
+    lat, lon, r, b = coarse_query(-17.0, 179.8, 100, (-18.7, 178.0, -15.3, 181.6))
+    assert b[1] == -180 and b[3] == 180
+    s, w, n, e = clamp_bbox(lat, lon, r, b)
+    assert (w, e) == (-180, 180)  # 178°E and 178°W both inside
 
 
 # ------------------------------------------------------------------ proxy
@@ -332,3 +343,12 @@ def test_remember_view_off(tmp_path):
     assert s.view == DEFAULT_VIEW and "48.1" not in (tmp_path / "s.ini").read_text()
     s.view = (40.0, -3.0, 9)
     assert s.view == DEFAULT_VIEW
+
+
+def test_secret_survives_run_without_keyring(tmp_path):
+    pytest.importorskip("PySide6.QtCore")
+    kr = FakeKeyring()
+    _settings(tmp_path, kr).opensky_credentials = ("my-id", "s3cret")
+    s = _settings(tmp_path, None)  # keyring unavailable this run; field shows empty
+    s.opensky_credentials = s.opensky_credentials  # user presses Save in Settings
+    assert _settings(tmp_path, kr).opensky_credentials == ("my-id", "s3cret")

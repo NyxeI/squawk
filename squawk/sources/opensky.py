@@ -91,9 +91,12 @@ def clamp_bbox(lat, lon, radius_nm, bbox):
     r = min(radius_nm, MAX_RADIUS_NM)
     dlat = r / 60.0
     dlon = r / (60.0 * max(0.05, math.cos(math.radians(lat))))
+    cw, ce = lon - dlon, lon + dlon
+    if cw < -180 or ce > 180:  # circle crosses the date line: don't cut the box at it
+        cw, ce = -180, 180
     s, w, n, e = bbox
-    return (max(s, lat - dlat, -90), max(w, lon - dlon, -180),
-            min(n, lat + dlat, 90), min(e, lon + dlon, 180))
+    return (max(s, lat - dlat, -90), max(w, cw, -180),
+            min(n, lat + dlat, 90), min(e, ce, 180))
 
 
 class TokenManager:
