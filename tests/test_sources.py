@@ -279,11 +279,18 @@ def test_route_plausible():
 
 
 class _Resp:
-    def __init__(self, status, body):
-        self.status_code, self._body, self.headers = status, body, {}
+    """Minimal stand-in for a streamed requests.Response."""
 
-    def json(self):
-        return self._body
+    def __init__(self, status, body, headers=None):
+        self.status_code, self.headers = status, headers or {}
+        self._raw = body if isinstance(body, bytes) else json.dumps(body).encode()
+
+    def iter_content(self, n):
+        for i in range(0, len(self._raw), n):
+            yield self._raw[i:i + n]
+
+    def close(self):
+        pass
 
 
 def test_route_lookup_http(monkeypatch):

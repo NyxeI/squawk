@@ -7,7 +7,7 @@ import threading
 import time
 
 from squawk.sources.base import (EMERGENCY_SQUAWKS, MAX_RADIUS_NM, Quota, RateLimiter,
-                                   Source, SourceError, http_request)
+                                   Source, SourceError, clean_str, http_request)
 
 API = "https://opensky-network.org/api"
 TOKEN_URL = ("https://auth.opensky-network.org/auth/realms/opensky-network"
@@ -31,17 +31,19 @@ def normalize_state(s: list, now: float | None) -> dict | None:
     if not isinstance(s, list) or len(s) < 17:
         return None
     lon, lat = _get(s, 5), _get(s, 6)
-    if lat is None or lon is None or not s[0]:
+    hex_ = clean_str(s[0], 7)
+    if not isinstance(lat, (int, float)) or not isinstance(lon, (int, float)) or not hex_ \
+            or not (-90 <= lat <= 90 and -180 <= lon <= 180):
         return None
     alt_m = s[7] if s[7] is not None else _get(s, 13)
     on_ground = bool(s[8])
     vel, vr = s[9], s[11]
-    squawk = _get(s, 14) or None
+    squawk = clean_str(_get(s, 14), 4)
     last = s[4] or s[3]
     seen = max(0.0, float(now - last)) if (now and last) else 0.0
     return {
-        "hex": str(s[0]).strip().lower(),
-        "callsign": (s[1] or "").strip() or None,
+        "hex": hex_.lower(),
+        "callsign": clean_str(s[1], 8),
         "reg": None, "type": None, "desc": None, "operator": None,
         "lat": float(lat), "lon": float(lon),
         "alt_ft": None if (on_ground or alt_m is None) else int(round(alt_m * M_TO_FT)),

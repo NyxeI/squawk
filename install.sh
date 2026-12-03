@@ -49,7 +49,7 @@ fi
 rm -rf "$PREFIX/venv"
 "$PY" -m venv "${VENV_OPTS[@]}" "$PREFIX/venv"
 "$PREFIX/venv/bin/python" -m pip install --quiet --upgrade pip
-"$PREFIX/venv/bin/python" -m pip install --quiet -r "$SRC/requirements.txt"
+"$PREFIX/venv/bin/python" -m pip install --quiet --only-binary=:all: -r "$SRC/requirements.txt"
 
 echo "==> Writing launcher $BIN/squawk"
 mkdir -p "$BIN"

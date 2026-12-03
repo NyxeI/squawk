@@ -18,7 +18,8 @@ def test_smoke_offscreen(tmp_path):
     env = dict(os.environ, QT_QPA_PLATFORM="offscreen",
                QTWEBENGINE_CHROMIUM_FLAGS="--disable-gpu",
                XDG_CONFIG_HOME=str(tmp_path / "config"),  # don't touch real settings
-               XDG_DATA_HOME=str(tmp_path / "data"))
+               XDG_DATA_HOME=str(tmp_path / "data"),
+               XDG_CACHE_HOME=str(tmp_path / "cache"))  # don't read or fill the real tile cache
     proc = subprocess.run(
         [sys.executable, "-m", "squawk", "--mock", "--smoke-test", "5", "--screenshot", str(shot)],
         cwd=ROOT, env=env, capture_output=True, text=True, timeout=90)

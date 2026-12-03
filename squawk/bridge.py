@@ -4,10 +4,21 @@ from __future__ import annotations
 
 import json
 import logging
+import math
+import re
 
 from PySide6.QtCore import QObject, Signal, Slot
 
 log = logging.getLogger(__name__)
+HEX_RE = re.compile(r"^~?[0-9a-f]{6}$")
+MAX_QUERY = 32
+
+
+def _finite(x) -> float:
+    v = float(x)
+    if not math.isfinite(v):
+        raise ValueError("not finite")
+    return v
 
 
 class Bridge(QObject):
@@ -25,21 +36,28 @@ class Bridge(QObject):
     def onViewChanged(self, payload: str):
         try:
             v = json.loads(payload)
-            v = {"lat": float(v["lat"]), "lon": float(v["lon"]), "zoom": int(v["zoom"]),
-                 "radius_nm": float(v["radius_nm"]), "bbox": tuple(float(x) for x in v["bbox"]),
-                 "capped": bool(v.get("capped"))}
-        except (ValueError, KeyError, TypeError) as e:
+            v = {"lat": _finite(v["lat"]), "lon": _finite(v["lon"]), "zoom": int(v["zoom"]),
+                 "radius_nm": _finite(v["radius_nm"]),
+                 "bbox": tuple(_finite(x) for x in v["bbox"]), "capped": bool(v.get("capped"))}
+            # longitudes may exceed ±180 after panning around the world (worldCopyJump)
+            if not (-90 <= v["lat"] <= 90 and abs(v["lon"]) <= 720 and 0 <= v["zoom"] <= 20
+                    and 0 <= v["radius_nm"] and len(v["bbox"]) == 4):
+                raise ValueError("out of range")
+        except (ValueError, KeyError, TypeError, OverflowError) as e:
             log.warning("bad view payload %r: %s", payload, e)
             return
         self.viewChanged.emit(v)
 
     @Slot(str)
     def select(self, hex_: str):
-        self.selected.emit(hex_)
+        if hex_ == "" or HEX_RE.match(hex_ or ""):
+            self.selected.emit(hex_)
+        else:
+            log.warning("ignoring bad select %r", hex_[:20])
 
     @Slot(str)
     def search(self, query: str):
-        self.searchRequested.emit(query)
+        self.searchRequested.emit((query or "")[:MAX_QUERY])
 
     @Slot(int)
     def stats(self, count: int):

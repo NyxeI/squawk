@@ -3,7 +3,7 @@
 
 __version__ = "0.1.0"
 
-# TODO: replace with the real repository URL once it exists.
 REPO_URL = "https://github.com/NyxeI/squawk"
-USER_AGENT = f"Squawk/{__version__} (+{REPO_URL})"
+# Identifies the app (as API and OSM tile policies ask) without linking requests to an account.
+USER_AGENT = f"Squawk/{__version__}"
 HTTP_TIMEOUT_S = 10

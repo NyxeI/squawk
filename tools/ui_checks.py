@@ -3,7 +3,7 @@
 
 Usage (from the repo root):
   QT_QPA_PLATFORM=offscreen PYTHONPATH=. python tools/ui_checks.py MODE [SOURCE] SCREENSHOT_DIR
-MODE: interaction | outage (~100 s) | perf (2,000 aircraft) | live SOURCE (real network)
+MODE: interaction | outage (~100 s) | perf (2,000 aircraft) | security | live SOURCE (real network)
 Use a throwaway XDG_CONFIG_HOME/XDG_DATA_HOME to keep your own settings untouched.
 """
 import json
@@ -13,7 +13,10 @@ import time
 from PySide6.QtCore import Qt, QTimer
 from PySide6.QtWidgets import QApplication
 
+from squawk.webscheme import register_scheme  # noqa: E402
+
 QApplication.setAttribute(Qt.AA_ShareOpenGLContexts)
+register_scheme()  # the page is served from squawk://app/
 app = QApplication(sys.argv[:1])
 from PySide6.QtTest import QTest  # noqa: E402
 
@@ -38,7 +41,7 @@ def check(name, cond, info=""):
 
 
 args = {"interaction": ["--mock"], "outage": ["--mock", "--mock-outage", "8:45"],
-        "perf": ["--mock", "--mock-count", "2000"], "live": []}[mode]
+        "perf": ["--mock", "--mock-count", "2000"], "security": ["--mock"], "live": []}[mode]
 w = MainWindow(parse_args(args))
 w.resize(1280, 800)
 w.show()
@@ -235,6 +238,64 @@ elif mode == "live":
         check(f"{src}: no error", w.error is None, w.error),
         shot(f"live-{src}")))
     END = 25
+
+
+# ------------------------------------------------------------------ security (attacks the page)
+if mode == "security":
+    from PySide6.QtWebEngineCore import QWebEngineSettings as WS
+    XSS = '<img src=x onerror="window.__pwned=1"><script>window.__pwned=2</script>'
+    EVIL = {"hex": "abcdef", "callsign": XSS, "reg": XSS, "type": XSS, "desc": XSS, "operator": XSS,
+            "lat": 50.1, "lon": 8.6, "alt_ft": 30000, "on_ground": False, "gs_kt": 400.0,
+            "track_deg": 90.0, "vrate_fpm": 0, "squawk": "1234", "emergency": False,
+            "military": False, "category": XSS, "seen_s": 0.0, "source": XSS}
+    AP = {"icao": XSS, "iata": XSS, "name": XSS, "city": XSS, "country": XSS, "lat": 50.0, "lon": 8.5}
+    ROUTE = {"route": {"callsign": XSS, "callsign_iata": XSS, "airline": {"name": XSS},
+                       "origin": AP, "midpoint": AP, "destination": dict(AP, lat=52.0, lon=13.0)},
+             "error": None, "plausible": True, "source": XSS}
+
+    at(4, lambda: (
+        check("page served from squawk://app/", w.page.url().toString() == "squawk://app/index.html",
+              w.page.url().toString()),
+        check("file:// access switched off",
+              not w.page.settings().testAttribute(WS.WebAttribute.LocalContentCanAccessFileUrls))))
+    at(4.5, lambda: js("""let r = {};
+        try { const x = new XMLHttpRequest(); x.open('GET', 'file:///etc/hostname', false); x.send();
+              r.file = x.responseText.length; } catch (e) { r.file = 'blocked'; }
+        try { r.eval = eval('1 + 1'); } catch (e) { r.eval = 'blocked'; }
+        r.cookie = document.cookie;
+        try { localStorage.setItem('x', '1'); r.storage = 'available'; } catch (e) { r.storage = 'blocked'; }
+        document.body.insertAdjacentHTML('beforeend', '<img id="csp-probe" src="x" onerror="window.__csp = 1">');
+        return r;""", lambda r: (
+        check("page cannot read local files", r["file"] == "blocked", r),
+        check("CSP blocks eval", r["eval"] == "blocked", r),
+        check("no cookies", r["cookie"] == "", r),
+        check("local storage off", r["storage"] == "blocked", r))))
+    at(5.5, lambda: js("return {csp: window.__csp || null}",
+                       lambda r: check("CSP blocks inline event handlers", r["csp"] is None, r)))
+    # escaping: feed raw hostile text past the parsers straight into the page
+    at(6, lambda: js(f"""App.update({{aircraft: [{json.dumps(EVIL)}], source: "x", merge: true}});
+                        App.select("abcdef"); App.setRoute("abcdef", {json.dumps(ROUTE)}); return 1""",
+                     lambda _: None))
+    at(7, lambda: js("""const p = document.getElementById('panel');
+        return {imgs: p.querySelectorAll('img').length, scripts: p.querySelectorAll('script').length,
+                pwned: window.__pwned || null, shown: p.textContent.includes('<img src=x'),
+                tooltips: [...document.querySelectorAll('.leaflet-tooltip img, .leaflet-tooltip script')].length};""",
+                     lambda r: (check("hostile API text is shown as text, never as HTML",
+                                      r["imgs"] == 0 and r["scripts"] == 0 and r["tooltips"] == 0
+                                      and r["pwned"] is None and r["shown"], r), shot("sec-xss"))))
+    at(8, lambda: js("location.href = 'https://example.com/'; return 1", lambda _: None))
+    at(9.5, lambda: check("page cannot navigate away",
+                          w.page.url().toString() == "squawk://app/index.html", w.page.url().toString()))
+
+    def drop_expected_errors():
+        # the probes above are *meant* to trigger CSP / access errors; keep anything else
+        bad = ("Content Security Policy", "csp-probe", "file:///etc/hostname", "Not allowed to load",
+               "NetworkError", "Refused", "unsafe-eval", "Access to storage", "localStorage")
+        before = list(w.page.js_errors)
+        w.page.js_errors[:] = [e for e in before if not any(b in e for b in bad)]
+        log("expected (probe) errors dropped:", len(before) - len(w.page.js_errors))
+    at(10, drop_expected_errors)
+    END = 10.5
 
 
 def run():

@@ -2,6 +2,7 @@
 """Persistent settings in ~/.config/Squawk/Squawk.ini (QSettings, INI format)."""
 from __future__ import annotations
 
+import logging
 import os
 import shutil
 from pathlib import Path
@@ -11,12 +12,36 @@ from PySide6.QtCore import QSettings
 from squawk.sources import DEFAULT_SOURCE, SOURCES
 
 DEFAULT_VIEW = (50.0379, 8.5622, 8)  # Frankfurt
+KEYRING_SERVICE = "Squawk"
+SECRET_KEYS = ("opensky/client_secret", "adsblol/api_key")
+log = logging.getLogger(__name__)
+
+
+def _system_keyring():
+    """The `keyring` module if installed and backed by a real store (KWallet, GNOME Keyring,
+    any Secret Service), else None. Optional: without it secrets stay in the 0600 INI file."""
+    try:
+        import keyring
+        from keyring.backends import fail
+    except ImportError:
+        return None
+    try:
+        kr = keyring.get_keyring()
+    except Exception:
+        return None
+    if isinstance(kr, fail.Keyring) or getattr(kr, "priority", 0) <= 0:
+        return None
+    return keyring
 
 
 class Settings:
-    def __init__(self, qsettings: QSettings | None = None):
+    def __init__(self, qsettings: QSettings | None = None, keyring="system"):
+        """keyring: an object with get/set/delete_password (tests), None (INI only), or
+        "system" for the installed keyring module, if any."""
         self.q = qsettings or self._open()
+        self.keyring = _system_keyring() if keyring == "system" else keyring
         self._protect()
+        self._migrate_secrets()
 
     @staticmethod
     def _open() -> QSettings:
@@ -70,6 +95,8 @@ class Settings:
 
     @property
     def view(self) -> tuple[float, float, int]:
+        if not self.remember_view:
+            return DEFAULT_VIEW
         lat = self._get("view/lat", DEFAULT_VIEW[0], float)
         lon = self._get("view/lon", DEFAULT_VIEW[1], float)
         zoom = self._get("view/zoom", DEFAULT_VIEW[2], int)
@@ -79,6 +106,8 @@ class Settings:
 
     @view.setter
     def view(self, v):
+        if not self.remember_view:
+            return
         lat, lon, zoom = v
         self.q.setValue("view/lat", float(lat))
         self.q.setValue("view/lon", float(lon))
@@ -93,25 +122,100 @@ class Settings:
     def theme(self) -> str:
         return self._get("theme", "light", str)
 
+    # ------------------------------------------------------------ secrets
+    # Stored in the system keyring when one is available; the INI then only keeps a marker
+    # ("keyring/<key> = true"). The keyring is only asked for keys that carry the marker, so a
+    # fresh profile never touches (or unlocks) it.
+    @property
+    def secrets_in_keyring(self) -> bool:
+        return self.keyring is not None
+
+    def _secret(self, key: str) -> str:
+        if self.q.value(f"keyring/{key}", False, bool) and self.keyring is not None:
+            try:
+                return self.keyring.get_password(KEYRING_SERVICE, key) or ""
+            except Exception as e:
+                log.warning("keyring: could not read %s (%s)", key, type(e).__name__)
+                return ""
+        return self._get(key, "", str)
+
+    def _set_secret(self, key: str, value: str) -> None:
+        value = value or ""
+        stored = False
+        if self.keyring is not None:
+            try:
+                if value:
+                    self.keyring.set_password(KEYRING_SERVICE, key, value)
+                    stored = True
+                elif self.q.value(f"keyring/{key}", False, bool):
+                    self.keyring.delete_password(KEYRING_SERVICE, key)
+            except Exception as e:
+                log.warning("keyring: could not store %s (%s); using the settings file",
+                            key, type(e).__name__)
+        if stored:
+            self.q.remove(key)  # never leave a plain-text copy behind
+            self.q.setValue(f"keyring/{key}", True)
+        else:
+            self.q.remove(f"keyring/{key}")
+            if value:
+                self.q.setValue(key, value)
+            else:
+                self.q.remove(key)
+
+    def _migrate_secrets(self) -> None:
+        """Move plain-text secrets from older versions into the keyring."""
+        if self.keyring is None:
+            return
+        moved = False
+        for key in SECRET_KEYS:
+            v = self._get(key, "", str)
+            if v and not self.q.value(f"keyring/{key}", False, bool):
+                self._set_secret(key, v)
+                moved = True
+        if moved:
+            self.sync()
+
     @property
     def opensky_credentials(self) -> tuple[str, str]:
-        return (self._get("opensky/client_id", "", str),
-                self._get("opensky/client_secret", "", str))
+        return self._get("opensky/client_id", "", str), self._secret("opensky/client_secret")
 
     @opensky_credentials.setter
     def opensky_credentials(self, v):
         self.q.setValue("opensky/client_id", v[0])
-        self.q.setValue("opensky/client_secret", v[1])
+        self._set_secret("opensky/client_secret", v[1])
         self.sync()
 
     @property
     def adsblol_key(self) -> str:
-        return self._get("adsblol/api_key", "", str)
+        return self._secret("adsblol/api_key")
 
     @adsblol_key.setter
     def adsblol_key(self, v: str):
-        self.q.setValue("adsblol/api_key", v)
+        self._set_secret("adsblol/api_key", v)
         self.sync()
+
+    # ------------------------------------------------------------ privacy / network
+    @property
+    def remember_view(self) -> bool:
+        return self.q.value("privacy/remember_view", True, bool)
+
+    @remember_view.setter
+    def remember_view(self, v: bool):
+        self.q.setValue("privacy/remember_view", bool(v))
+        if not v:
+            for k in ("view/lat", "view/lon", "view/zoom"):
+                self.q.remove(k)
+
+    @property
+    def proxy(self) -> str:
+        return self._get("network/proxy", "", str).strip()
+
+    @proxy.setter
+    def proxy(self, v: str):
+        if v:
+            self.q.setValue("network/proxy", v.strip())
+        else:
+            self.q.remove("network/proxy")
 
     @property
     def geometry(self):

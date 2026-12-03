@@ -1,8 +1,8 @@
 # Squawk — project status
 
-Last updated: **2026-12-03**, second session. Version 0.1.0, branch `main`, public remote
-https://github.com/NyxeI/squawk. Everything below is committed and pushed and released as
-**v0.1** (GitHub release, tag `v0.1`).
+Last updated: **2026-12-03**, second session. Public remote https://github.com/NyxeI/squawk.
+`main` is released as **v0.1** (tag `v0.1`). The **privacy & hardening** work is on the local
+branch **`hardening`** (not pushed, not merged; the user decides).
 
 ## Where things stand
 
@@ -23,6 +23,7 @@ started. The user has run the app and said it "looks good already".
 | install.sh (venv, launcher, .desktop, icon, `--uninstall`), README, GPL-3.0 license | done |
 | **Flight route** (origin → destination, airline, remaining distance, map line, plausibility) | done 2026-12-03 |
 | Security: navigation locked to local page; settings file 0600, folder 0700 | done |
+| **Privacy & hardening** (branch `hardening`): blurred area queries, UA without URL, proxy (fail closed), no cookies/storage/permissions, `squawk://` page without file access, CSP, HTTPS-only/no redirects/20 MB cap, input caps, keyring secrets, remember-position toggle, SECURITY.md | done 2026-12-03, not merged |
 
 ## Verified (2026-12-02)
 
@@ -49,6 +50,26 @@ started. The user has run the app and said it "looks good already".
   line removed on deselect; no JS errors.
 - Live: adsb.fi + adsbdb, 3 airliners near FRA (AFR95LE CDG→CPH, CPA291 HKG→BRU,
   BAW911U FRA→LHR), all plausible.
+
+## Verified (2026-12-03, privacy & hardening, branch `hardening`)
+
+- `pytest`: 52 passed (26 new in `tests/test_security.py`).
+- `ui_checks`: interaction, outage, perf (max frame 133 ms, median 67 ms: no regression) and
+  the new **security** mode all pass. Security mode: page served from `squawk://app/`, file
+  reads blocked, eval and inline handlers blocked by CSP, no cookies or local storage,
+  hostile API text rendered as text (also in route fields and map tooltips), navigation
+  blocked.
+- Proxy, against a local fake proxy that logs and refuses: API calls (`CONNECT
+  opendata.adsb.fi:443`) and all tiles (24× `CONNECT tile.openstreetmap.org:443`) went to the
+  proxy and nothing loaded. A SOCKS proxy without PySocks keeps the app offline with a clear
+  error. **Not tested through a real Tor or SSH proxy** (none running).
+- Live: adsb.fi saw `lat/50.0000/lon/8.5000/dist/25` for a view zoomed in on Frankfurt
+  centre, and the User-Agent `Squawk/0.1.0`.
+- `install.sh` in a throwaway HOME: system PySide6/requests reused; PySocks 1.7.1 and keyring
+  installed as wheels into the venv; `--uninstall` works.
+- Keyring: covered with a fake backend only. **Not tried against the real KWallet** here:
+  `python-keyring` is not installed system-wide, so `python -m squawk` from the source tree
+  keeps secrets in the INI. The `install.sh` venv has keyring and migrates on first start.
 
 ## Data source findings (December 2026)
 
@@ -97,6 +118,11 @@ started. The user has run the app and said it "looks good already".
 ## Open items
 
 **Need the user:**
+- Review the `hardening` branch, then merge, push and possibly release (v0.2). At that point,
+  also turn on in GitHub: private vulnerability reporting (SECURITY.md points there), secret
+  scanning + push protection, and protection of `main` against force-push and deletion.
+- Optional: `sudo pacman -S python-pysocks python-keyring` for SOCKS and keyring support
+  when running from the source tree.
 1. Optional: get an adsb.lol API key (adhoc form or feeder), or email airplanes.live.
 2. Optional cleanup: delete the old folders `~/.config/SkyTrack`, `~/.cache/SkyTrack` and
    `~/.local/share/SkyTrack`. Settings are copied to the new location on first start.
@@ -109,6 +135,11 @@ started. The user has run the app and said it "looks good already".
 - OAuth2 login for OpenSky with real client credentials (no account was available).
 
 **Known limitations:**
+- Map tiles still show which area you view (in tile resolution); only a proxy or VPN hides
+  your IP from the tile servers. Flight history and route lookups name the selected aircraft.
+- OpenSky area queries now use the blurred circle's square as bbox, which is larger than the
+  view. Small views stay at 1 credit (≤ 25 sq°); large views can land one credit tier higher
+  (25–100 → 2, 100–400 → 3 credits per request).
 - Routes are the *usual* route per callsign and can be wrong; the plausibility check (within
   max(150 nm, 20 % of route length) of the great circle) only catches gross mismatches.
   Plausibility is computed once at selection, not re-checked while the panel stays open.

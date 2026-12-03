@@ -1,0 +1,45 @@
+{
+ "now": 1764700000,
+ "aircraft": [
+  {
+   "hex": "abcdef<script>",
+   "flight": "<img src=x onerror=\"window.__pwned=1\"><script>alert(1)</script>",
+   "r": "<img src=x onerror=\"window.__pwned=1\"><script>alert(1)</script>\u001b[2J\u0000",
+   "t": "<img src=x onerror=\"window.__pwned=1\"><script>alert(1)</script>",
+   "desc": "<img src=x onerror=\"window.__pwned=1\"><script>alert(1)</script><img src=x onerror=\"window.__pwned=1\"><script>alert(1)</script><img src=x onerror=\"window.__pwned=1\"><script>alert(1)</script><img src=x onerror=\"window.__pwned=1\"><script>alert(1)</script><img src=x onerror=\"window.__pwned=1\"><script>alert(1)</script><img src=x onerror=\"window.__pwned=1\"><script>alert(1)</script><img src=x onerror=\"window.__pwned=1\"><script>alert(1)</script><img src=x onerror=\"window.__pwned=1\"><script>alert(1)</script><img src=x onerror=\"window.__pwned=1\"><script>alert(1)</script><img src=x onerror=\"window.__pwned=1\"><script>alert(1)</script><img src=x onerror=\"window.__pwned=1\"><script>alert(1)</script><img src=x onerror=\"window.__pwned=1\"><script>alert(1)</script><img src=x onerror=\"window.__pwned=1\"><script>alert(1)</script><img src=x onerror=\"window.__pwned=1\"><script>alert(1)</script><img src=x onerror=\"window.__pwned=1\"><script>alert(1)</script><img src=x onerror=\"window.__pwned=1\"><script>alert(1)</script><img src=x onerror=\"window.__pwned=1\"><script>alert(1)</script><img src=x onerror=\"window.__pwned=1\"><script>alert(1)</script><img src=x onerror=\"window.__pwned=1\"><script>alert(1)</script><img src=x onerror=\"window.__pwned=1\"><script>alert(1)</script>",
+   "ownOp": "\u202eevil<img src=x onerror=\"window.__pwned=1\"><script>alert(1)</script><img src=x onerror=\"window.__pwned=1\"><script>alert(1)</script><img src=x onerror=\"window.__pwned=1\"><script>alert(1)</script><img src=x onerror=\"window.__pwned=1\"><script>alert(1)</script><img src=x onerror=\"window.__pwned=1\"><script>alert(1)</script>",
+   "category": "<img src=x onerror=\"window.__pwned=1\"><script>alert(1)</script>",
+   "squawk": "<img src=x onerror=\"window.__pwned=1\"><script>alert(1)</script>",
+   "lat": 50.1,
+   "lon": 8.6,
+   "alt_baro": 30000,
+   "gs": 400,
+   "track": 90
+  },
+  {
+   "hex": "aaaaaa",
+   "lat": 91.0,
+   "lon": 8.0,
+   "alt_baro": 1000
+  },
+  {
+   "hex": "bbbbbb",
+   "lat": 50.0,
+   "lon": 200.0
+  },
+  {
+   "hex": {
+    "x": 1
+   },
+   "lat": 50.0,
+   "lon": 8.0
+  },
+  {
+   "hex": "cccccc",
+   "lat": "x",
+   "lon": 8.0
+  },
+  "not an object",
+  null
+ ]
+}

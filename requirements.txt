@@ -1,2 +1,7 @@
-PySide6>=6.5
-requests>=2.28
+# Bounded to known-good major versions. install.sh reuses system packages that satisfy these
+# (Arch: pyside6, qt6-webengine, python-requests, python-pysocks, python-keyring) and installs
+# only wheels (no build scripts run) for anything missing.
+PySide6>=6.5,<7
+requests>=2.32,<3       # 2.32 fixes CVE-2024-35195 (TLS verify sticking off per session)
+PySocks>=1.7.1,<2       # SOCKS proxies (optional setting)
+keyring>=24,<27         # secrets in the system keyring (optional; falls back to the INI file)

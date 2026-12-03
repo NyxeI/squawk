@@ -2,6 +2,7 @@
 """Common source interface, HTTP helper, errors and rate limiting."""
 from __future__ import annotations
 
+import json
 import math
 import re
 import threading
@@ -22,6 +23,15 @@ def distance_nm(lat1, lon1, lat2, lon2) -> float:
     a = math.sin(dp / 2) ** 2 + math.cos(p1) * math.cos(p2) * math.sin(dl / 2) ** 2
     return 2 * 3440.065 * math.asin(math.sqrt(min(1.0, a)))
 
+
+
+def clean_str(v, max_len: int) -> str | None:
+    """API text -> stripped, printable, length-capped string (None if empty). Everything that
+    reaches the page goes through this; the page escapes it again on top."""
+    if v is None or isinstance(v, (dict, list, bool)):
+        return None
+    s = "".join(c for c in str(v) if c.isprintable()).strip()
+    return s[:max_len] or None
 
 
 class SourceError(Exception):
@@ -52,13 +62,77 @@ class RateLimiter:
 
 _local = threading.local()
 
+MAX_RESPONSE_BYTES = 20 * 1024 * 1024  # decoded; protects against huge or endless responses
+PROXY_SCHEMES = ("socks5h", "socks5", "http")
+
+
+# ------------------------------------------------------------------ proxy
+class ProxyConfig:
+    """The proxy all API requests go through (None = direct). If it is set but unusable,
+    every request fails instead of silently going direct ("fail closed")."""
+
+    def __init__(self):
+        self.url: str | None = None
+        self.error: str | None = None
+        self.generation = 0
+
+    def set(self, url: str | None) -> None:
+        self.url, self.error = None, None
+        url = (url or "").strip()
+        if url:
+            try:
+                self.url = validate_proxy(url)
+            except ValueError as e:
+                self.error = str(e)
+        self.generation += 1
+
+
+PROXY = ProxyConfig()
+
+
+def validate_proxy(url: str) -> str:
+    """Return the normalized proxy URL or raise ValueError with a user-facing reason."""
+    from urllib.parse import urlsplit
+    try:
+        u = urlsplit(url.strip())
+        port = u.port
+    except ValueError:
+        raise ValueError("proxy: not a valid URL") from None
+    if u.scheme not in PROXY_SCHEMES:
+        raise ValueError("proxy: use socks5h://, socks5:// or http://")
+    if not u.hostname or port is None:
+        raise ValueError("proxy: host and port are required, e.g. socks5h://127.0.0.1:9050")
+    if u.username or u.password:
+        raise ValueError("proxy: user names and passwords in the proxy URL are not supported")
+    if u.path not in ("", "/") or u.query or u.fragment:
+        raise ValueError("proxy: the URL must be just scheme://host:port")
+    if u.scheme.startswith("socks"):
+        try:
+            import socks  # noqa: F401  (PySocks, needed by requests for SOCKS)
+        except ImportError:
+            raise ValueError("proxy: SOCKS needs PySocks (Arch: python-pysocks)") from None
+    host = f"[{u.hostname}]" if ":" in u.hostname else u.hostname
+    return f"{u.scheme}://{host}:{port}"
+
+
+def chromium_proxy_flag(url: str) -> str:
+    """--proxy-server value for QtWebEngine. Chromium resolves DNS through SOCKS5 itself."""
+    return "--proxy-server=" + url.replace("socks5h://", "socks5://", 1)
+
 
 def _session() -> requests.Session:
     s = getattr(_local, "session", None)
     if s is None:
         s = requests.Session()
         s.headers["User-Agent"] = USER_AGENT
+        s.max_redirects = 0
         _local.session = s
+        s.proxy_generation = -1
+    if s.proxy_generation != PROXY.generation:
+        s.proxies = {"http": PROXY.url, "https": PROXY.url} if PROXY.url else {}
+        # with a proxy, ignore HTTP(S)_PROXY / NO_PROXY so nothing can route around it
+        s.trust_env = PROXY.url is None
+        s.proxy_generation = PROXY.generation
     return s
 
 
@@ -112,29 +186,64 @@ class Quota:
         return max(0.0, self.reset_at - time.monotonic())
 
 
+def _reject_constant(name):
+    raise ValueError(f"non-standard JSON constant {name}")  # NaN / Infinity
+
+
+def _read_body(resp: requests.Response, name: str) -> bytes:
+    chunks, size = [], 0
+    deadline = time.monotonic() + 3 * HTTP_TIMEOUT_S  # no endless trickling responses either
+    for chunk in resp.iter_content(64 * 1024):
+        size += len(chunk)
+        if size > MAX_RESPONSE_BYTES:
+            raise SourceError(f"{name}: response too large")
+        if time.monotonic() > deadline:
+            raise SourceError(f"{name}: response took too long")
+        chunks.append(chunk)
+    return b"".join(chunks)
+
+
 def http_request(method: str, url: str, name: str, limiter: RateLimiter | None = None,
                  quota: Quota | None = None, none_on: tuple[int, ...] = (), **kw):
     """Perform an HTTP request and return decoded JSON, raising SourceError on any failure.
-    Status codes in ``none_on`` (e.g. 404 = "not known") return None instead of raising."""
+    Status codes in ``none_on`` (e.g. 404 = "not known") return None instead of raising.
+
+    HTTPS only, TLS verified, redirects are never followed (a redirect could carry the
+    OpenSky secret elsewhere or downgrade to http), and the body is capped in size."""
+    if not url.startswith("https://"):
+        raise SourceError(f"{name}: refusing non-HTTPS URL")
+    if PROXY.error:
+        raise SourceError(f"{name}: {PROXY.error} — not connecting without it")
     if limiter:
         limiter.wait()
     kw.setdefault("timeout", HTTP_TIMEOUT_S)
+    kw["allow_redirects"] = False
+    kw["stream"] = True
+    kw.pop("verify", None)  # never allow switching off certificate checks
     try:
         resp = _session().request(method, url, **kw)
+        try:
+            if quota is not None:
+                quota.update(resp.headers)
+            if resp.status_code in none_on:
+                return None
+            body = _read_body(resp, name)
+        finally:
+            resp.close()
     except requests.Timeout:
         raise SourceError(f"{name}: request timed out") from None
     except requests.RequestException as e:
-        raise SourceError(f"{name}: network error ({type(e).__name__})") from None
-    if quota is not None:
-        quota.update(resp.headers)
-    if resp.status_code in none_on:
-        return None
+        via = " via proxy" if PROXY.url else ""
+        raise SourceError(f"{name}: network error{via} ({type(e).__name__})") from None
+    if 300 <= resp.status_code < 400:
+        raise SourceError(f"{name}: unexpected redirect (HTTP {resp.status_code})")
     if resp.status_code == 429:
         raise SourceError(f"{name}: rate limited (HTTP 429)", _retry_after(resp))
     if resp.status_code >= 400:
         detail = ""
         try:
-            detail = str(resp.json().get("error", "")).strip()
+            detail = str(json.loads(body).get("error", "")).strip()
+            detail = "".join(c for c in detail if c.isprintable())
             if len(detail) > 120:
                 detail = detail[:117].rsplit(" ", 1)[0] + "…"
         except Exception:
@@ -142,9 +251,36 @@ def http_request(method: str, url: str, name: str, limiter: RateLimiter | None =
         msg = f"{name}: HTTP {resp.status_code}" + (f" — {detail}" if detail else "")
         raise SourceError(msg, _retry_after(resp))
     try:
-        return resp.json()
+        return json.loads(body, parse_constant=_reject_constant)
     except ValueError:
         raise SourceError(f"{name}: invalid JSON response") from None
+
+
+# ------------------------------------------------------------------ privacy
+GRID_DEG = 0.5  # query centers snap to this grid (~55 km north-south)
+RADIUS_STEP_NM = 25
+
+
+def coarse_query(lat: float, lon: float, radius_nm: float,
+                 bbox: tuple[float, float, float, float]):
+    """Blur the area query so servers learn a grid cell, not where exactly you're looking.
+
+    The center snaps to a 0.5° grid; the radius grows so the circle still covers the view and
+    is rounded up to 25 nm steps (max 250). Returns (lat, lon, radius_nm, bbox), all computed
+    from the blurred center and radius only; the exact view never leaves the machine."""
+    slat = max(-90.0, min(90.0, round(lat / GRID_DEG) * GRID_DEG))
+    slon = round(lon / GRID_DEG) * GRID_DEG
+    slon = (slon + 180.0) % 360.0 - 180.0
+    need = distance_nm(slat, slon, lat, lon) + radius_nm
+    r = math.ceil(need / RADIUS_STEP_NM) * RADIUS_STEP_NM
+    r = float(max(RADIUS_STEP_NM, min(MAX_RADIUS_NM, r)))
+    # The bbox (used by OpenSky) is derived from the blurred circle only. Snapping the view
+    # bbox separately would leak a second, offset grid and so a finer position.
+    dlat = r / 60.0
+    dlon = min(180.0, r / (60.0 * max(0.05, math.cos(math.radians(slat)))))
+    sb = (max(-90.0, slat - dlat), max(-180.0, slon - dlon),
+          min(90.0, slat + dlat), min(180.0, slon + dlon))
+    return slat, slon, r, sb
 
 
 HEX_RE = re.compile(r"^~?[0-9a-f]{6}$")

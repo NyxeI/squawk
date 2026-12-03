@@ -10,18 +10,22 @@ items: `STATUS.md`. Read it first and update it at the end of a session.**
 ```sh
 python -m squawk                 # live (default source adsb.fi)
 python -m squawk --mock          # offline simulated traffic (--mock-count N, --mock-outage A:B)
-python -m pytest -q              # 26 tests incl. offscreen smoke test (~7 s)
+python -m pytest -q              # 52 tests incl. offscreen smoke test (~7 s)
 
 # end-to-end UI checks, offscreen, with throwaway settings (modes: interaction | outage | perf | live SRC)
+# (modes: interaction | outage | perf | security | live SRC). Isolate the cache too, or tiles
+# come from (and go into) the real ~/.cache/Squawk.
 S=$(mktemp -d); QT_QPA_PLATFORM=offscreen QTWEBENGINE_CHROMIUM_FLAGS="--disable-gpu" \
-  XDG_CONFIG_HOME=$S/cfg XDG_DATA_HOME=$S/data PYTHONPATH=. python tools/ui_checks.py interaction $S
+  XDG_CONFIG_HOME=$S/cfg XDG_DATA_HOME=$S/data XDG_CACHE_HOME=$S/cache \
+  PYTHONPATH=. python tools/ui_checks.py interaction $S
 
 # test install.sh without touching the real ~/.local
 H=$(mktemp -d); env -u XDG_DATA_HOME HOME=$H ./install.sh
 ```
 
 Dependencies on this machine come from Arch packages: `pyside6`, `qt6-webengine`,
-`python-requests`, `python-pytest` (Python 3.14, PySide6 6.12).
+`python-requests`, `python-pytest` (Python 3.14, PySide6 6.12). Optional and not installed yet:
+`python-pysocks` (SOCKS proxy), `python-keyring` (secrets in KWallet's Secret Service).
 
 ## Layout
 
@@ -43,14 +47,26 @@ Dependencies on this machine come from Arch packages: `pyside6`, `qt6-webengine`
 
 ## Pitfalls already hit (don't rediscover them)
 
-- QtWebEngine in this Qt version has `LocalContentCanAccessFileUrls` **off** for a named profile.
-  Without enabling it, `index.html` loads but none of its scripts do, and the map stays blank.
+- The page is served from `squawk://app/` (`squawk/webscheme.py`), **not** `file://`, so
+  `LocalContentCanAccessFileUrls` can stay off. `register_scheme()` must run before
+  `QApplication` (also in `tools/ui_checks.py`). Only files below `web/` with a whitelisted
+  suffix are served; `qwebchannel.js` comes from Qt's resource `:/qtwebchannel/qwebchannel.js`.
+- `web/index.html` has a strict CSP (no inline script, no eval, `connect-src 'none'`, images
+  only from self/data:/tile.openstreetmap.org). New tile servers or inline scripts need a CSP
+  change, and CSP violations show up as JS errors in the checks.
+- Area queries go through `coarse_query()`; never send the exact view. Its bbox is derived from
+  the blurred circle only: snapping the view bbox separately leaked a finer position.
+- The proxy is applied before `QApplication` (`configure_proxy`), via
+  `QTWEBENGINE_CHROMIUM_FLAGS`; changes need a restart. A set-but-unusable proxy must keep the
+  app offline (fail closed), never fall back to direct.
+- The tile cache lives in `XDG_CACHE_HOME`; tests that don't isolate it see cached tiles even
+  when the network is blocked (looked like a proxy leak once).
 - PySide6 6.12: `QUrl.adjusted(QUrl.RemoveFragment | QUrl.RemoveQuery)` raises a TypeError, which
   broke `acceptNavigationRequest`. Compare `url.toLocalFile()` instead.
 - `runJavaScript` callbacks get an empty value for JS objects: return `JSON.stringify(...)`.
 - SVG `<use>` icons need `fill: currentColor` on the `<svg>`, or the altitude color isn't applied.
 - QSettings writes the file by itself; file permissions are therefore set when it is created.
-- The page holds the QWebChannel bridge: only the local `index.html` may load in the main frame
+- The page holds the QWebChannel bridge: only `squawk://app/index.html` may load in the main frame
   (`Page.acceptNavigationRequest`). Links open in the system browser. Keep it that way.
 - Mock data must keep `seen_s = 0`, or fixture aircraft show as stale.
 
@@ -62,13 +78,16 @@ Dependencies on this machine come from Arch packages: `pyside6`, `qt6-webengine`
 - adsbdb.com (routes): no documented limit; Squawk sends at most 1 request/s, only on select,
   cached 6 h per callsign. adsb.lol `/api/0/routeset` returned empty 201s on 2026-12-03.
 - adsb.fi: 1 request/s. OpenSky anonymous: 400 credits/day. airplanes.live: currently 403.
-- Every request must send the `USER_AGENT` from `squawk/__init__.py`.
+- Every request must send the `USER_AGENT` from `squawk/__init__.py` (`Squawk/<version>`, no URL
+  on purpose, so requests can't be tied to the GitHub account).
 
 ## Conventions
 
 - License GPL-3.0-only, copyright **Nyxel**; every source file starts with
   `# SPDX-License-Identifier: GPL-3.0-only` (`//` in JS).
 - Git identity is repo-local `Nyxel <>` (empty email). Never commit with the global identity.
+  Commit with `TZ=UTC git commit …` so commits don't reveal the user's timezone (decided
+  2026-12-03; older commits keep +0100, no history rewrite).
   End commit messages with `Co-Authored-By: Claude Opus 5.5 <noreply@anthropic.com>`.
 - Commit only when the user asks. Remote: public repo https://github.com/NyxeI/squawk
   (`origin`, created 2026-12-03); never push without being asked.

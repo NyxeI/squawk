@@ -8,21 +8,23 @@ from dataclasses import dataclass
 from urllib.parse import quote
 
 from squawk.sources.base import (EMERGENCY_SQUAWKS, MAX_RADIUS_NM, Quota, RateLimiter,
-                                   Source, http_request)
+                                   Source, clean_str, http_request)
 
 
 def _num(v, cast=float):
     if v is None or isinstance(v, bool):
         return None
     try:
-        return cast(v)
-    except (TypeError, ValueError):
+        r = cast(v)
+    except (TypeError, ValueError, OverflowError):
         return None
+    return r if not isinstance(r, float) or math.isfinite(r) else None
 
 
 def normalize_adsbx(a: dict, source: str) -> dict | None:
     lat, lon = _num(a.get("lat")), _num(a.get("lon"))
-    if lat is None or lon is None or not a.get("hex"):
+    hex_ = clean_str(a.get("hex"), 7)
+    if lat is None or lon is None or not hex_ or not (-90 <= lat <= 90 and -180 <= lon <= 180):
         return None
     alt = a.get("alt_baro")
     on_ground = alt == "ground"
@@ -37,25 +39,25 @@ def normalize_adsbx(a: dict, source: str) -> dict | None:
     vrate = _num(a.get("baro_rate"), int)
     if vrate is None:
         vrate = _num(a.get("geom_rate"), int)
-    squawk = a.get("squawk") or None
+    squawk = clean_str(a.get("squawk"), 4)
     em = a.get("emergency")
     emergency = squawk in EMERGENCY_SQUAWKS or (em not in (None, "", "none"))
     seen = _num(a.get("seen_pos"))
     if seen is None:
         seen = _num(a.get("seen")) or 0.0
     return {
-        "hex": str(a["hex"]).strip().lower(),
-        "callsign": (a.get("flight") or "").strip() or None,
-        "reg": (a.get("r") or "").strip() or None,
-        "type": (a.get("t") or "").strip() or None,
-        "desc": (a.get("desc") or "").strip() or None,
-        "operator": (a.get("ownOp") or "").strip() or None,
+        "hex": hex_.lower(),
+        "callsign": clean_str(a.get("flight"), 8),
+        "reg": clean_str(a.get("r"), 12),
+        "type": clean_str(a.get("t"), 8),
+        "desc": clean_str(a.get("desc"), 100),
+        "operator": clean_str(a.get("ownOp"), 100),
         "lat": lat, "lon": lon,
         "alt_ft": alt_ft, "on_ground": on_ground,
         "gs_kt": _num(a.get("gs")), "track_deg": track, "vrate_fpm": vrate,
         "squawk": squawk, "emergency": bool(emergency),
         "military": bool((_num(a.get("dbFlags"), int) or 0) & 1),
-        "category": a.get("category") or None,
+        "category": clean_str(a.get("category"), 2),
         "seen_s": seen, "source": source,
     }
 

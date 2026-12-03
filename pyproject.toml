@@ -6,10 +6,11 @@ readme = "README.md"
 license = "GPL-3.0-only"
 license-files = ["LICENSE"]
 requires-python = ">=3.10"
-dependencies = ["PySide6>=6.5", "requests>=2.28"]
+dependencies = ["PySide6>=6.5,<7", "requests>=2.32,<3"]
 
 [project.optional-dependencies]
 test = ["pytest>=7"]
+privacy = ["PySocks>=1.7.1,<2", "keyring>=24,<27"]
 
 [tool.pytest.ini_options]
 testpaths = ["tests"]

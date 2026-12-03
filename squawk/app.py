@@ -6,6 +6,7 @@ import argparse
 import json
 import logging
 import math
+import os
 import sys
 import time
 from pathlib import Path
@@ -15,16 +16,19 @@ from PySide6.QtGui import QDesktopServices, QIcon, QKeySequence, QShortcut
 from PySide6.QtWebChannel import QWebChannel
 from PySide6.QtWebEngineCore import QWebEnginePage, QWebEngineProfile, QWebEngineSettings
 from PySide6.QtWebEngineWidgets import QWebEngineView
-from PySide6.QtWidgets import (QApplication, QComboBox, QDialog, QDialogButtonBox, QFormLayout,
-                               QLabel, QLineEdit, QMainWindow, QSizePolicy, QSpinBox, QToolBar, QWidget)
+from PySide6.QtWidgets import (QApplication, QCheckBox, QComboBox, QDialog, QDialogButtonBox,
+                               QFormLayout, QLabel, QLineEdit, QMainWindow, QSizePolicy, QSpinBox,
+                               QToolBar, QWidget)
 
 from squawk import USER_AGENT, __version__
 from squawk.backoff import Backoff, quota_interval
 from squawk.bridge import Bridge
 from squawk.settings import Settings
 from squawk.sources import SOURCES, Source, SourceError, make_source
+from squawk.sources.base import PROXY, chromium_proxy_flag, coarse_query, validate_proxy
 from squawk.sources.mock import MockSource
 from squawk.sources.routes import MockRoutes, RouteLookup, is_route_callsign, route_plausible
+from squawk.webscheme import HOME, SCHEME, WebSchemeHandler, is_home, register_scheme
 
 log = logging.getLogger("squawk")
 ROOT = Path(__file__).resolve().parent.parent
@@ -67,19 +71,21 @@ class Job(QRunnable):
 
 # ---------------------------------------------------------------- web page
 class Page(QWebEnginePage):
-    """The map page. Only the local index.html may load in the main frame: the page has the
-    QWebChannel bridge, so remote content must never replace it. Clicked links (e.g. the
+    """The map page. Only squawk://app/index.html may load in the main frame: the page has
+    the QWebChannel bridge, so remote content must never replace it. Clicked links (e.g. the
     map attribution) open in the system browser instead."""
 
     def __init__(self, profile, parent=None):
         super().__init__(profile, parent)
         self.js_errors: list[str] = []
-        self.home = QUrl.fromLocalFile(str(WEB / "index.html"))
+        self.home = HOME
+        # Geolocation, camera, notifications, …: the map never asks, so always refuse.
+        self.permissionRequested.connect(lambda perm: perm.deny())
 
     def acceptNavigationRequest(self, url, nav_type, is_main_frame):
         if not is_main_frame:
             return False  # the map uses no iframes
-        if url.isLocalFile() and url.toLocalFile() == self.home.toLocalFile():
+        if is_home(url):
             return True
         if nav_type == QWebEnginePage.NavigationType.NavigationTypeLinkClicked \
                 and url.scheme() in ("http", "https"):
@@ -120,14 +126,51 @@ class SettingsDialog(QDialog):
         form.addRow(QLabel("<b>OpenSky API client</b> (optional — leave empty for anonymous)"))
         form.addRow("Client ID", self.cid)
         form.addRow("Client secret", self.secret)
-        warn = QLabel("⚠ Keys and secrets are stored in <b>plain text</b> in "
-                      f"<code>{settings.q.fileName()}</code> (readable only by you).")
-        warn.setWordWrap(True)
-        form.addRow(warn)
+        if settings.secrets_in_keyring:
+            where = QLabel("🔒 Keys and secrets are stored in your system keyring.")
+        else:
+            where = QLabel("⚠ Keys and secrets are stored in <b>plain text</b> in "
+                           f"<code>{settings.q.fileName()}</code> (readable only by you). "
+                           "Install <code>python-keyring</code> to keep them in your system "
+                           "keyring instead.")
+        where.setWordWrap(True)
+        form.addRow(where)
+
+        form.addRow(QLabel("<b>Privacy</b>"))
+        self.proxy = QLineEdit(settings.proxy)
+        self.proxy.setPlaceholderText("empty = direct · e.g. socks5h://127.0.0.1:9050 (Tor)")
+        form.addRow("Proxy", self.proxy)
+        pnote = QLabel("All API requests and map tiles go through the proxy; if it is down, "
+                       "Squawk shows an error rather than connecting directly. "
+                       "Takes effect after a restart.")
+        pnote.setWordWrap(True)
+        form.addRow(pnote)
+        self.remember = QCheckBox("Remember the map position between launches")
+        self.remember.setChecked(settings.remember_view)
+        form.addRow(self.remember)
+        self.error = QLabel()
+        self.error.setStyleSheet("color: #c01c28")
+        self.error.setWordWrap(True)
+        self.error.hide()
+        form.addRow(self.error)
         bb = QDialogButtonBox(QDialogButtonBox.Save | QDialogButtonBox.Cancel)
-        bb.accepted.connect(self.accept)
+        bb.accepted.connect(self._check_and_accept)
         bb.rejected.connect(self.reject)
         form.addRow(bb)
+
+    def _check_and_accept(self):
+        url = self.proxy.text().strip()
+        if url:
+            try:
+                validate_proxy(url)
+            except ValueError as e:
+                self.error.setText(str(e))
+                self.error.show()
+                return
+        self.accept()
+
+    def proxy_url(self):
+        return self.proxy.text().strip()
 
     def credentials(self):
         return self.cid.text().strip(), self.secret.text().strip()
@@ -230,11 +273,27 @@ class MainWindow(QMainWindow):
     def _build_web(self):
         self.profile = QWebEngineProfile("Squawk", self)  # persistent tile cache
         self.profile.setHttpUserAgent(USER_AGENT)
+        # No cookies at all (tile servers don't need them), no stored permissions, no spellcheck.
+        self.profile.setPersistentCookiesPolicy(QWebEngineProfile.NoPersistentCookies)
+        self.profile.cookieStore().setCookieFilter(lambda _req: False)
+        self.profile.cookieStore().deleteAllCookies()
+        self.profile.setPersistentPermissionsPolicy(
+            QWebEngineProfile.PersistentPermissionsPolicy.AskEveryTime)
+        self.profile.setSpellCheckEnabled(False)
+        self.scheme_handler = WebSchemeHandler(WEB, self)
+        self.profile.installUrlSchemeHandler(SCHEME, self.scheme_handler)
         self.page = Page(self.profile, self)
         s = self.page.settings()
-        # index.html loads its scripts from file:// and its tiles from https://
-        s.setAttribute(QWebEngineSettings.LocalContentCanAccessFileUrls, True)
-        s.setAttribute(QWebEngineSettings.LocalContentCanAccessRemoteUrls, True)
+        # The page comes from squawk://app/ (only files below web/); it never needs file://.
+        s.setAttribute(QWebEngineSettings.LocalContentCanAccessFileUrls, False)
+        s.setAttribute(QWebEngineSettings.LocalContentCanAccessRemoteUrls, False)
+        # The map needs none of these; each one off is one less way to leak or misuse.
+        for attr in ("JavascriptCanOpenWindows", "PluginsEnabled", "LocalStorageEnabled",
+                     "DnsPrefetchEnabled", "JavascriptCanAccessClipboard", "NavigateOnDropEnabled",
+                     "PdfViewerEnabled", "ScreenCaptureEnabled", "FullScreenSupportEnabled",
+                     "AllowGeolocationOnInsecureOrigins", "AllowWindowActivationFromJavaScript"):
+            s.setAttribute(getattr(QWebEngineSettings.WebAttribute, attr), False)
+        s.setAttribute(QWebEngineSettings.WebAttribute.WebRTCPublicInterfacesOnly, True)
         self.bridge = Bridge(self)
         self.channel = QWebChannel(self.page)
         self.channel.registerObject("bridge", self.bridge)
@@ -313,8 +372,9 @@ class MainWindow(QMainWindow):
         self.in_flight, self.pending = True, False
         self.last_start = now
         v, src, gen = self.view, self.source, self.gen
-        radius = min(v["radius_nm"], 250.0)
-        job = Job(lambda: src.fetch_area(v["lat"], v["lon"], radius, v["bbox"]))
+        # servers only ever see a blurred area (grid cell), never the exact view
+        q = coarse_query(v["lat"], v["lon"], min(v["radius_nm"], 250.0), v["bbox"])
+        job = Job(lambda: src.fetch_area(*q))
         job.signals.done.connect(lambda r: self._on_fetch_done(gen, r))
         job.signals.failed.connect(lambda e: self._on_fetch_failed(gen, e))
         self._start(job)
@@ -394,6 +454,10 @@ class MainWindow(QMainWindow):
         if dlg.exec() == QDialog.Accepted:
             self.settings.opensky_credentials = dlg.credentials()
             self.settings.adsblol_key = dlg.adsblol_key()
+            self.settings.remember_view = dlg.remember.isChecked()
+            if dlg.proxy_url() != self.settings.proxy:
+                self.settings.proxy = dlg.proxy_url()
+                self.statusBar().showMessage("Proxy change takes effect after a restart", 10000)
             self.settings.sync()
             self._switch_source(self.source.key)
 
@@ -483,6 +547,10 @@ class MainWindow(QMainWindow):
     # ------------------------------------------------------------ status
     def _update_status(self):
         parts = [f"{self.count:,} aircraft", self.source.name]
+        if PROXY.url:
+            parts.append("via proxy")
+        elif PROXY.error:
+            parts.append("proxy not usable — offline")
         if self.last_update is None:
             parts.append("waiting for data…")
         else:
@@ -543,15 +611,34 @@ def parse_args(argv=None):
     p.add_argument("--smoke-test", type=float, metavar="SECONDS",
                    help="quit after SECONDS; exit code 1 on JS errors or no aircraft")
     p.add_argument("--screenshot", metavar="PATH", help="with --smoke-test: save a screenshot")
+    p.add_argument("--proxy", metavar="URL",
+                   help="proxy for this run (overrides the setting), e.g. socks5h://127.0.0.1:9050")
     p.add_argument("-v", "--verbose", action="store_true")
     return p.parse_args(argv)
+
+
+def configure_proxy(url: str | None) -> None:
+    """Route API calls and QtWebEngine (map tiles) through the proxy. Must run before the
+    QApplication exists, because Chromium reads its flags once at startup."""
+    PROXY.set(url)
+    if PROXY.url:
+        flags = os.environ.get("QTWEBENGINE_CHROMIUM_FLAGS", "")
+        os.environ["QTWEBENGINE_CHROMIUM_FLAGS"] = f"{flags} {chromium_proxy_flag(PROXY.url)}".strip()
+        log.info("using proxy %s", PROXY.url)
+    elif PROXY.error:
+        # Fail closed: tiles go to an unreachable proxy, API calls are refused.
+        flags = os.environ.get("QTWEBENGINE_CHROMIUM_FLAGS", "")
+        os.environ["QTWEBENGINE_CHROMIUM_FLAGS"] = f"{flags} --proxy-server=socks5://127.0.0.1:1".strip()
+        log.error("%s — not connecting", PROXY.error)
 
 
 def main(argv=None) -> int:
     args = parse_args(argv)
     logging.basicConfig(level=logging.DEBUG if args.verbose else logging.INFO,
                         format="%(levelname)s %(name)s: %(message)s")
+    configure_proxy(args.proxy if args.proxy is not None else Settings(keyring=None).proxy)
     QApplication.setAttribute(Qt.AA_ShareOpenGLContexts)
+    register_scheme()
     app = QApplication(sys.argv[:1])
     app.setApplicationName("Squawk")
     app.setOrganizationName("Squawk")

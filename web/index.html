@@ -2,6 +2,13 @@
 <html lang="en">
 <head>
 <meta charset="utf-8">
+<meta name="referrer" content="no-referrer">
+<!-- Defence in depth: even if API text ever slipped past escaping, no script could run or
+     send data anywhere. Inline styles are needed by Leaflet and the SVG sprite. -->
+<meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'self';
+  style-src 'self' 'unsafe-inline'; img-src 'self' data: https://tile.openstreetmap.org;
+  connect-src 'none'; font-src 'none'; object-src 'none'; media-src 'none'; frame-src 'none';
+  worker-src 'none'; base-uri 'none'; form-action 'none'">
 <title>Squawk</title>
 <link rel="stylesheet" href="leaflet/leaflet.css">
 <link rel="stylesheet" href="style.css">
@@ -53,7 +60,7 @@
 </aside>
 
 <script src="leaflet/leaflet.js"></script>
-<script src="qrc:///qtwebchannel/qwebchannel.js"></script>
+<script src="qwebchannel.js"></script>
 <script src="app.js"></script>
 </body>
 </html>

@@ -86,18 +86,55 @@ of David Taylor, Edinburgh and Jim Mason, Glasgow, and may not be copied, publis
 incorporated into other databases without the explicit permission of David J Taylor,
 Edinburgh. Squawk only displays live lookups and doesn't store or redistribute them.
 
+## Privacy & security
+
+What Squawk sends, and to whom:
+
+| Recipient | When | What |
+|---|---|---|
+| The selected data source (adsb.fi, …) | every refresh | your IP address and a **blurred area**: the query center snaps to a 0.5° grid (~55 km) and the radius to 25 nm steps, so the server learns roughly which region you look at, not where you zoomed in |
+| OpenStreetMap tile servers | when you pan or zoom | your IP address and the map tiles you view (tiles are cached on disk) |
+| adsb.lol / OpenSky | when you click an aircraft | which aircraft you selected (for its flight history) |
+| adsbdb.com | when you click an airliner | its callsign (for the route) |
+
+- The User-Agent is just `Squawk/<version>`; no account, no telemetry, no analytics, no cookies.
+- **Proxy:** *Settings… → Proxy* routes all API calls and map tiles through a SOCKS5 or HTTP
+  proxy, e.g. `socks5h://127.0.0.1:9050` for Tor, or an SSH tunnel (`ssh -D 1080 host`, then
+  `socks5h://127.0.0.1:1080`). If the proxy is unreachable or unusable, Squawk stays offline
+  rather than connecting directly. SOCKS needs PySocks (Arch: `python-pysocks`). A system-wide
+  VPN works too and needs no setting.
+- **Secrets** (adsb.lol key, OpenSky client secret) are stored in your system keyring
+  (KWallet, GNOME Keyring, any Secret Service) if `keyring` is installed (Arch:
+  `python-keyring`); existing plain-text secrets are moved there on the next start. Otherwise
+  they stay in `~/.config/Squawk/Squawk.ini`, readable only by you.
+- *Remember the map position* can be switched off in Settings.
+
+Hardening:
+
+- The map page is served from an internal `squawk://app/` scheme that only delivers the files
+  in `web/`; the page has **no access to local files**, no cookies, no local storage, and
+  cannot navigate away, open windows or request permissions (location, camera, …).
+- A strict Content Security Policy blocks inline scripts, `eval` and any network access
+  except map tiles. All text from the APIs is length-capped, stripped of control characters
+  and HTML-escaped before display.
+- HTTPS only, certificates verified, redirects never followed, responses capped at 20 MB.
+- The vendored Leaflet is checked against the official 1.9.4 release hashes in the tests.
+
+Report security problems privately, see [SECURITY.md](SECURITY.md).
+
 ## Development
 
 ```sh
-pytest                     # parser, backoff, rate limiter, mock, offscreen smoke test
+pytest                     # parsers, privacy/hardening, backoff, rate limiter, mock, smoke test
 ```
 
 The smoke test starts the app with `QT_QPA_PLATFORM=offscreen --mock`, waits 5 s, takes a
 screenshot, and fails on any JavaScript console error.
 
 `tools/ui_checks.py` drives the real app offscreen for longer end-to-end checks: clicking,
-search and Esc (`interaction`), a simulated outage (`outage`), 2,000 aircraft (`perf`), and a
-real source (`live adsb.lol`). The usage is in the file header.
+search and Esc (`interaction`), a simulated outage (`outage`), 2,000 aircraft (`perf`), attacks
+on the page such as hostile API text, file access and navigation (`security`), and a real
+source (`live adsb.lol`). The usage is in the file header.
 
 Project status, findings about the data sources, and open items: [STATUS.md](STATUS.md).
 

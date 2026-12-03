@@ -13,7 +13,7 @@ import re
 import zlib
 from urllib.parse import quote
 
-from squawk.sources.base import RateLimiter, distance_nm, http_request
+from squawk.sources.base import RateLimiter, clean_str, distance_nm, http_request
 
 ADSBDB_URL = "https://api.adsbdb.com/v0/callsign/{cs}"
 EARTH_NM = 3440.065
@@ -27,8 +27,8 @@ def is_route_callsign(cs: str | None) -> bool:
     return bool(cs) and bool(_CALLSIGN_RE.match(cs.strip().upper()))
 
 
-def _s(v):
-    return v.strip() if isinstance(v, str) and v.strip() else None
+def _s(v, n: int = 100):
+    return clean_str(v, n) if isinstance(v, str) else None
 
 
 def _airport(a) -> dict | None:
@@ -38,9 +38,11 @@ def _airport(a) -> dict | None:
         lat, lon = float(a["latitude"]), float(a["longitude"])
     except (KeyError, TypeError, ValueError):
         return None
-    return {"icao": _s(a.get("icao_code")), "iata": _s(a.get("iata_code")),
+    if not (-90 <= lat <= 90 and -180 <= lon <= 180):
+        return None
+    return {"icao": _s(a.get("icao_code"), 4), "iata": _s(a.get("iata_code"), 3),
             "name": _s(a.get("name")), "city": _s(a.get("municipality")),
-            "country": _s(a.get("country_iso_name")), "lat": lat, "lon": lon}
+            "country": _s(a.get("country_iso_name"), 2), "lat": lat, "lon": lon}
 
 
 def parse_adsbdb_route(data) -> dict | None:
@@ -55,10 +57,10 @@ def parse_adsbdb_route(data) -> dict | None:
     if not origin or not dest:
         return None
     al = fr.get("airline") if isinstance(fr.get("airline"), dict) else {}
-    airline = {"name": _s(al.get("name")), "icao": _s(al.get("icao")), "iata": _s(al.get("iata"))}
+    airline = {"name": _s(al.get("name")), "icao": _s(al.get("icao"), 4), "iata": _s(al.get("iata"), 3)}
     return {
-        "callsign": _s(fr.get("callsign")),
-        "callsign_iata": _s(fr.get("callsign_iata")),
+        "callsign": _s(fr.get("callsign"), 8),
+        "callsign_iata": _s(fr.get("callsign_iata"), 8),
         "airline": airline if airline["name"] else None,
         "origin": origin,
         "midpoint": _airport(fr.get("midpoint")),
