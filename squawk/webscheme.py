@@ -53,6 +53,12 @@ def resolve(root: Path, path: str) -> tuple[bytes, bytes] | None:
         return None
     if not target.is_relative_to(root) or not target.is_file() or target.suffix not in MIME:
         return None
+    # Exact match only. Windows resolves case-insensitively and returns the on-disk case
+    # (INDEX.HTML -> index.html); requiring the request to name the real path keeps the rules
+    # identical on Linux and Windows. Chromium normalizes request paths, so the page itself
+    # never sends "..", "." or double slashes.
+    if target.relative_to(root).as_posix() != path.lstrip("/"):
+        return None
     try:
         return target.read_bytes(), MIME[target.suffix]
     except OSError:

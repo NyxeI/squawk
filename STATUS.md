@@ -1,8 +1,8 @@
 # Squawk — project status
 
-Last updated: **2026-12-03**, fourth session (Windows support; release v0.3.0). Version **0.3.0**, public remote
+Last updated: **2026-12-03**, fourth session (Windows support; releases v0.3.0, v0.3.1). Version **0.3.1**, public remote
 https://github.com/NyxeI/squawk. Releases: **v0.1** (MVP + flight routes) and **v0.2.0**
-(privacy & hardening, merged from branch `hardening`), **v0.3.0** (radar view, Windows support).
+(privacy & hardening, merged from branch `hardening`), **v0.3.0** (radar view, Windows support), **v0.3.1** (`squawk://` exact-path rule, found by Windows CI).
 
 ## Where things stand
 
@@ -166,11 +166,10 @@ started. The user has run the app and said it "looks good already".
    end of the session and used up the shared adsb.lol quota.
 
 **Not verified yet:**
-- Windows as a whole: `install.ps1` and the app were never run on Windows (no PowerShell or
-  Windows here). First check: push and watch the `windows-latest` CI job (tests, UI checks,
-  install.ps1 round trip); then a manual test on a real PC (Start menu, taskbar icon, tiles,
-  settings in `%APPDATA%\Squawk`, keyring → Credential Manager, `-Uninstall`). The Linux CI
-  job is untested too (apt package list for QtWebEngine may need tweaks).
+- Windows on a real PC: CI on `windows-latest` covers tests, UI checks and the install.ps1
+  round trip (first run 2026-12-03 found the case-insensitive path issue fixed in v0.3.1).
+  Still open: a manual test on a real PC (Start menu, taskbar icon, tiles,
+  settings in `%APPDATA%\Squawk`, keyring → Credential Manager, `-Uninstall`).
 - Real-GPU performance with 2,000 aircraft (only software rendering was measured), and real
   mouse use beyond the user's quick look.
 - OAuth2 login for OpenSky with real client credentials (no account was available).

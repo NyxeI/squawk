@@ -1,6 +1,6 @@
 [project]
 name = "squawk"
-version = "0.3.0"
+version = "0.3.1"
 description = "Live ADS-B flight tracker for the Linux and Windows desktop"
 classifiers = [
     "Operating System :: POSIX :: Linux",
