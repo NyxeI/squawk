@@ -6,7 +6,7 @@ import math
 import threading
 import time
 
-from squawk.sources.base import (EMERGENCY_SQUAWKS, MAX_RADIUS_NM, Quota, RateLimiter,
+from squawk.sources.base import (EMERGENCY_SQUAWKS, no_extras, MAX_RADIUS_NM, Quota, RateLimiter,
                                    Source, SourceError, clean_str, http_request)
 
 API = "https://opensky-network.org/api"
@@ -16,6 +16,9 @@ TOKEN_URL = ("https://auth.opensky-network.org/auth/realms/opensky-network"
 M_TO_FT = 3.280839895
 MS_TO_KT = 1.943844492
 MS_TO_FPM = 196.8503937
+
+# OpenSky position_source (index 16)
+POS_SOURCES = {0: "ADS-B", 1: "ASTERIX", 2: "MLAT", 3: "FLARM"}
 
 # OpenSky extended category index -> ADS-B emitter category
 CATEGORY = {2: "A1", 3: "A2", 4: "A3", 5: "A4", 6: "A5", 7: "A6", 8: "A7",
@@ -37,6 +40,8 @@ def normalize_state(s: list, now: float | None) -> dict | None:
         return None
     alt_m = s[7] if s[7] is not None else _get(s, 13)
     on_ground = bool(s[8])
+    geo_m = _get(s, 13)
+    geo_m = geo_m if isinstance(geo_m, (int, float)) and not isinstance(geo_m, bool) else None
     vel, vr = s[9], s[11]
     squawk = clean_str(_get(s, 14), 4)
     last = s[4] or s[3]
@@ -55,6 +60,9 @@ def normalize_state(s: list, now: float | None) -> dict | None:
         "military": False,
         "category": CATEGORY.get(_get(s, 17)),
         "seen_s": seen, "source": "opensky",
+        **no_extras(),
+        "alt_geom_ft": None if (on_ground or geo_m is None) else int(round(geo_m * M_TO_FT)),
+        "pos_source": POS_SOURCES.get(_get(s, 16)),
     }
 
 

@@ -61,6 +61,13 @@ body { font: 13px/1.35 system-ui, "Noto Sans", "DejaVu Sans", sans-serif; color:
 #panel-close { border: none; background: none; color: #fff; cursor: pointer; padding: 0 2px;
                font: 18px/1 "JetBrains Mono", monospace; }
 #panel-close:hover, #panel-toggle:hover { background: #26292c; }
+#p-photo { margin: 0; border-bottom: 1px solid #3a3d40; }
+#p-photo[hidden] { display: none; }
+#p-photo img { display: block; width: 100%; aspect-ratio: 3 / 2; object-fit: cover; background: #1a1c1e; }
+#p-photo img[hidden] { display: none; }
+#p-photo figcaption { padding: 4px 12px 6px; font-size: 10.5px; color: #fff; opacity: .7; }
+#p-photo figcaption a { color: #fff; }
+#p-photo.nophoto figcaption { padding-top: 6px; }
 #p-badges:empty { display: none; }
 #p-badges { padding: 8px 12px 0; }
 #p-badges span { display: inline-block; font-size: 11px; font-weight: 700; padding: 0 5px;
@@ -83,6 +90,27 @@ body { font: 13px/1.35 system-ui, "Noto Sans", "DejaVu Sans", sans-serif; color:
                letter-spacing: .5px; color: #fff; opacity: .55; padding: 5px 8px 5px 12px;
                white-space: nowrap; vertical-align: top; }
 #p-fields td { padding: 5px 12px 5px 0; color: #fff; }
+#p-fields tr.sec th { padding: 12px 12px 4px; font-weight: 700; opacity: 1; letter-spacing: 1px; }
+#p-fields tr.sec:first-child th { padding-top: 6px; }
+#p-fields tr.sec, #p-fields tr.sec + tr { border-top-color: #3a3d40; }
+
+/* ---- altitude legend for the trail colours (map look, while an aircraft is selected) ---- */
+#alt-legend {
+  position: absolute; z-index: 1000; left: 10px; bottom: 22px; width: 220px;
+  padding: 6px 10px 4px; background: #0b0c0d; color: #fff; border: 1px solid #3a3d40;
+  font: 10.5px/1.2 "JetBrains Mono", monospace; pointer-events: none;
+}
+#alt-legend[hidden] { display: none; }
+/* same stops as STOPS in app.js: 0, 4k, 10k, 25k, 40k ft */
+#alt-legend .bar { height: 6px; background: linear-gradient(to right, rgb(255, 130, 0) 0%,
+  rgb(230, 200, 0) 10%, rgb(40, 180, 70) 25%, rgb(30, 130, 230) 62.5%, rgb(150, 60, 220) 100%); }
+#alt-legend .ticks { position: relative; height: 14px; margin-top: 3px; }
+#alt-legend .ticks span { position: absolute; transform: translateX(-50%); }
+#alt-legend .ticks span:nth-child(1) { left: 0; transform: none; }
+#alt-legend .ticks span:nth-child(2) { left: 25%; }
+#alt-legend .ticks span:nth-child(3) { left: 50%; }
+#alt-legend .ticks span:nth-child(4) { left: 75%; }
+#alt-legend .ticks span:nth-child(5) { right: 0; transform: none; }
 
 /* ================================================================ radar look (body.radar) */
 .radar { color: #cfe8d6; }

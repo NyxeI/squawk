@@ -40,6 +40,10 @@
 <div id="map"></div>
 <div id="notice" hidden></div>
 <div id="toast" hidden></div>
+<div id="alt-legend" hidden>
+  <div class="bar"></div>
+  <div class="ticks"><span>0 ft</span><span>10k</span><span>20k</span><span>30k</span><span>40k+</span></div>
+</div>
 
 <aside id="panel" hidden>
   <button id="panel-toggle" title="Collapse panel">›</button>
@@ -50,6 +54,10 @@
     </div>
     <button id="panel-close" title="Deselect (Esc)">×</button>
   </header>
+  <figure id="p-photo" hidden>
+    <img alt="">
+    <figcaption><span class="msg"></span><a rel="noreferrer"></a></figcaption>
+  </figure>
   <div id="p-badges"></div>
   <div id="p-route" hidden>
     <div class="codes"><span id="p-route-from"></span><span class="arrow">→</span><span id="p-route-to"></span></div>

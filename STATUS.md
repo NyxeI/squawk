@@ -1,8 +1,9 @@
 # Squawk — project status
 
-Last updated: **2026-12-03**, fourth session (Windows support; releases v0.3.0, v0.3.1). Version **0.3.1**, public remote
+Last updated: **2026-12-03**, fifth session (details panel, altitude trail, photos; release v0.4.0). Version **0.4.0**, public remote
 https://github.com/NyxeI/squawk. Releases: **v0.1** (MVP + flight routes) and **v0.2.0**
-(privacy & hardening, merged from branch `hardening`), **v0.3.0** (radar view, Windows support), **v0.3.1** (`squawk://` exact-path rule, found by Windows CI).
+(privacy & hardening, merged from branch `hardening`), **v0.3.0** (radar view, Windows support), **v0.3.1** (`squawk://` exact-path rule, found by Windows CI),
+**v0.4.0** (more aircraft details, altitude-coloured trail, optional photos).
 
 ## Where things stand
 
@@ -44,6 +45,41 @@ started. The user has run the app and said it "looks good already".
 - `install.sh`: install, launch from the launcher, and uninstall tested in a throwaway HOME;
   `desktop-file-validate` passes.
 - Rename to Squawk: settings migration tested; all checks above re-run after the rename.
+
+## Verified (2026-12-03, fifth session: more aircraft details, altitude-coloured trail)
+
+Released in v0.4.0.
+- Parser: new optional model keys (`base.EXTRA_KEYS`): `alt_geom_ft`, `sel_alt_ft` (MCP, else
+  FMS), `ias_kt`, `tas_kt`, `mach`, `wind_dir`, `wind_kt`, `oat_c`, `pos_source` (readsb
+  `type` → ADS-B/ADS-R/TIS-B/MLAT/…), `year`. Range-checked; out-of-range → None. OpenSky
+  fills `alt_geom_ft` and `pos_source` (index 16); all others None. Every source returns the
+  same key set (`no_extras()`).
+- Panel: sections Aircraft / Flight / Now / Position (`tr.sec` rows; `ui_checks` reads
+  `#p-fields tr:not(.sec)`), header shows `desc` (e.g. "BOEING 787-9 Dreamliner") when known.
+- Trail: map look colours it by altitude (`altColor`, 1,000 ft bands, one polyline per band
+  over a dark casing), legend bottom left while selected; radar look keeps one green line.
+  Trail points are `[lat, lon, alt, on_ground]`. `_debug().trailCount` replaces `trailLine`.
+- Mock history now climbs from the ground in its first 15 min, so colours show offline.
+- `pytest` 73 passed; `ui_checks` interaction (new: ≥ 4 trail colours + legend, sections,
+  legend/trail gone after deselect), radar, security pass; perf passes in 2 of 3 runs
+  (one 266 ms frame, the known software-rendering noise; perf doesn't select an aircraft).
+- **Aircraft photos** (built after the user asked, same session): `squawk/sources/photos.py`,
+  setting `privacy/photos` = off (default) | airport-data | planespotters, chosen by the user
+  ("both, user picks in Settings"). Findings 2026-12-03:
+  - Planespotters `GET https://api.planespotters.net/pub/photos/hex/{hex}` answers **403**
+    "Server User-Agent strings must include a contact URL or email" to `Squawk/0.3.1`; with
+    `Squawk/0.3.1 (+https://github.com/NyxeI/squawk)` it answers 200. Images on
+    `t.plnspttrs.net` (`thumbnail_large` 420×280). Its API docs page blocks automated fetches,
+    so its written terms were **not read**; we follow credit + link back.
+  - airport-data.com `GET /api/ac_thumb.json?m=HEX&n=1` works with the plain UA:
+    `{"data": [{image, link, photographer}]}`, thumbnails only 200×112. Reuse terms unclear.
+  - adsbdb `/v0/aircraft/{hex}` also has airport-data photo URLs, but no photographer: unused.
+  - Thumbnail downloaded in Python (≤ 1 MB, JPEG/PNG by magic bytes, https on the provider's
+    host only, no redirects), sent as `data:` URL; CSP unchanged. In-memory cache (6 h, 40).
+  - `pytest` 90 passed (`tests/test_photos.py`); `ui_checks interaction` (mock photo shown with
+    credit, removed on deselect) and `security` (off by default; `javascript:` link refused;
+    hostile credit shown as text) pass; one live lookup per provider worked.
+  - Not tried in the real app window with a live source (only the fetch path and the mock UI).
 
 ## Verified (2026-12-03, route feature)
 
@@ -188,8 +224,9 @@ started. The user has run the app and said it "looks good already".
 - While the adsb.lol quota is used up, history is unavailable for the adsb.fi and
   airplanes.live sources too, because their history comes from adsb.lol.
 - History on anonymous OpenSky can take up to 10 s (one request per 10 s).
-- The trail is a single color and gaps are not marked. The history polyline is thinned to at
-  most 4,000 points.
+- Gaps in the trail are not marked (a straight line joins them). The history polyline is
+  thinned to at most 4,000 points. A missing altitude in a history trace is drawn as
+  "ground" (readsb uses it for ground; OpenSky for unknown).
 
 ## Suggested next steps
 
@@ -200,8 +237,7 @@ The data-accuracy items were discussed with the user and offered, but not yet ch
 1. Smooth movement between polls (dead reckoning). This removes the 5 s jumps; it is a Phase 2 item.
 2. Honest altitude display: label it as barometric ("FL350" or "baro") and show GPS altitude
    (`alt_geom`) alongside.
-3. Position source (ADS-B / MLAT / TIS-B) and accuracy (`nac_p`) in the details panel. The data
-   is in the API responses but currently dropped by the parser.
-4. Remaining Phase 2 from `SPEC.md` §1 (the route is done, via adsbdb): photo with credit (Planespotters), Follow mode, filters, unit toggle,
+3. Position accuracy (`nac_p`) in the details panel (position source is done).
+4. Remaining Phase 2 from `SPEC.md` §1 (route and photo are done): Follow mode, filters, unit toggle,
    dark theme.
 5. Later: Flatpak or AppImage.

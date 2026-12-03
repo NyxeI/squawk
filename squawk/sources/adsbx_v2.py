@@ -21,6 +21,17 @@ def _num(v, cast=float):
     return r if not isinstance(r, float) or math.isfinite(r) else None
 
 
+# readsb "type": where the position came from
+POS_SOURCES = {"adsb_icao": "ADS-B", "adsb_icao_nt": "ADS-B", "adsr_icao": "ADS-R",
+               "tisb_icao": "TIS-B", "tisb_trackfile": "TIS-B", "tisb_other": "TIS-B",
+               "adsb_other": "ADS-B", "adsr_other": "ADS-R", "adsc": "ADS-C", "mlat": "MLAT",
+               "mode_s": "Mode S", "other": "other", "unknown": None}
+
+
+def _int(x):
+    return int(round(float(x)))
+
+
 def normalize_adsbx(a: dict, source: str) -> dict | None:
     lat, lon = _num(a.get("lat")), _num(a.get("lon"))
     hex_ = clean_str(a.get("hex"), 7)
@@ -28,9 +39,9 @@ def normalize_adsbx(a: dict, source: str) -> dict | None:
         return None
     alt = a.get("alt_baro")
     on_ground = alt == "ground"
-    alt_ft = None if on_ground else _num(alt, lambda x: int(round(float(x))))
+    alt_ft = None if on_ground else _num(alt, _int)
     if alt_ft is None and not on_ground:
-        alt_ft = _num(a.get("alt_geom"), lambda x: int(round(float(x))))
+        alt_ft = _num(a.get("alt_geom"), _int)
     track = _num(a.get("track"))
     if track is None:
         track = _num(a.get("true_heading"))
@@ -59,6 +70,33 @@ def normalize_adsbx(a: dict, source: str) -> dict | None:
         "military": bool((_num(a.get("dbFlags"), int) or 0) & 1),
         "category": clean_str(a.get("category"), 2),
         "seen_s": seen, "source": source,
+        **extra_fields(a),
+    }
+
+
+def _bounded(v, lo, hi, cast=float):
+    n = _num(v, cast)
+    return n if n is not None and lo <= n <= hi else None
+
+
+def extra_fields(a: dict) -> dict:
+    """Optional details for the panel. Absent or out-of-range values become None."""
+    year = clean_str(a.get("year"), 4)
+    sel = _bounded(a.get("nav_altitude_mcp"), -2000, 70000, _int)
+    if sel is None:
+        sel = _bounded(a.get("nav_altitude_fms"), -2000, 70000, _int)
+    pos = a.get("type")
+    return {
+        "alt_geom_ft": _bounded(a.get("alt_geom"), -2000, 150000, _int),
+        "sel_alt_ft": sel,
+        "ias_kt": _bounded(a.get("ias"), 0, 1500),
+        "tas_kt": _bounded(a.get("tas"), 0, 3000),
+        "mach": _bounded(a.get("mach"), 0, 5),
+        "wind_dir": _bounded(a.get("wd"), 0, 360),
+        "wind_kt": _bounded(a.get("ws"), 0, 400),
+        "oat_c": _bounded(a.get("oat"), -100, 60),
+        "pos_source": POS_SOURCES.get(pos, "other") if isinstance(pos, str) else None,
+        "year": year if year and year.isdigit() else None,
     }
 
 

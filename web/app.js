@@ -14,10 +14,13 @@ const App = (() => {
   const LEAD_MAX_PX = 260;
   const DOTS = 5;           // radar history dots per aircraft
 
-  let map = null, bridge = null, layer = null, trailLine = null, routeLayer = null, tiles = null;
+  let map = null, bridge = null, layer = null, trailLayer = null, routeLayer = null, tiles = null;
+  let trailCount = 0;  // points in the drawn trail, for tests
   let selected = null, lastSuccess = 0, debounce = null;
   let disp = {style: "map", background: "dark", rings: true};  // look, set by Python
-  const store = new Map();  // hex -> {d, marker, rot, el, shape, color, trail, lastSeen}
+  // hex -> {d, marker, rot, el, shape, color, trail, lastSeen}; trail points are
+  // [lat, lon, alt_ft|null, on_ground], like the history points
+  const store = new Map();
   const isRadar = () => disp.style === "radar";
 
   // ------------------------------------------------------------ helpers
@@ -70,7 +73,7 @@ const App = (() => {
     if (!blackScope()) tiles.addTo(map);
     map.attributionControl.setPrefix(`Squawk ${esc(cfg.version)} · Leaflet`);
     layer = L.layerGroup().addTo(map);
-    trailLine = L.polyline([], {color: "#d6336c", weight: 2.5, opacity: .85, interactive: false}).addTo(map);
+    trailLayer = L.layerGroup().addTo(map);
     routeLayer = L.layerGroup().addTo(map);
 
     map.on("moveend", () => { clearTimeout(debounce); debounce = setTimeout(sendView, 500); });
@@ -191,7 +194,7 @@ const App = (() => {
           .bindTooltip(esc(label(d)), {direction: "top", offset: [0, -10], className: "ac-tip"})
           .on("click", (ev) => { L.DomEvent.stopPropagation(ev); select(d.hex); });
         marker.addTo(layer);
-        e = {d, marker, shape: shapeFor(d), label: label(d), trail: [[d.lat, d.lon]], lastSeen: seen,
+        e = {d, marker, shape: shapeFor(d), label: label(d), trail: [trailPoint(d)], lastSeen: seen,
              since: seen / 1000, history: null};
         refreshRefs(e);
         store.set(d.hex, e);
@@ -199,7 +202,7 @@ const App = (() => {
         if (seen < e.lastSeen) continue;  // older than what we have (e.g. other source)
         const last = e.trail[e.trail.length - 1];
         if (last[0] !== d.lat || last[1] !== d.lon) {
-          e.trail.push([d.lat, d.lon]);
+          e.trail.push(trailPoint(d));
           if (e.trail.length > TRAIL_MAX) e.trail.shift();
           e.marker.setLatLng([d.lat, d.lon]);
         }
@@ -246,6 +249,8 @@ const App = (() => {
     drawTrail();
     drawRoute();
     $("panel").hidden = false;
+    $("alt-legend").hidden = isRadar();
+    showPhoto(e);
     showDetails();
     if (bridge) bridge.select(hex);
   }
@@ -255,15 +260,19 @@ const App = (() => {
     const e = store.get(selected);
     if (e) { e.el.classList.remove("sel"); e.marker.setZIndexOffset(e.d.emergency ? 5000 : 0); }
     selected = null;
-    trailLine.setLatLngs([]);
+    trailLayer.clearLayers();
+    trailCount = 0;
     routeLayer.clearLayers();
     $("panel").hidden = true;
+    $("alt-legend").hidden = true;
+    showPhoto(null);
     if (bridge && !silent) bridge.select("");
   }
 
   // ------------------------------------------------------------ trail + flight history
   // history = positions of the current flight from before this session saw the aircraft,
-  // fetched by Python when an aircraft is selected: {state, pts: [[lat, lon]], start, error}
+  // fetched by Python when an aircraft is selected: {state, pts: [[lat, lon, alt, gnd]], start, error}
+  const trailPoint = (d) => [d.lat, d.lon, d.alt_ft ?? null, !!d.on_ground];
   function setHistory(hex, h) {
     const e = store.get(hex);
     if (!e) return;
@@ -274,17 +283,43 @@ const App = (() => {
       let pts = h.points.filter((p) => p[0] < e.since - 1);
       const step = Math.ceil(pts.length / 4000);
       if (step > 1) pts = pts.filter((_, i) => i % step === 0 || i === pts.length - 1);
-      e.history = {state: "ok", pts: pts.map((p) => [p[1], p[2]]),
+      // a missing altitude in a trace means "on the ground" (readsb) or unknown (OpenSky)
+      e.history = {state: "ok", pts: pts.map((p) => [p[1], p[2], p[3] ?? null, p[3] == null]),
                    start: h.points.length ? h.points[0][0] : null};
     }
     if (hex === selected) { drawTrail(); showDetails(); }
   }
 
+  // Map look: the trail is coloured by altitude like the markers, one polyline per 1,000 ft
+  // band, over a dark casing so light colours stay visible on the map. Radar look: one green line.
+  const RADAR_TRAIL = "#9dffb4";
+  const trailColor = (p) => altColor({on_ground: p[3], alt_ft: p[2] == null ? null : Math.round(p[2] / 1000) * 1000});
+
   function drawTrail() {
+    trailLayer.clearLayers();
+    trailCount = 0;
     const e = store.get(selected);
     if (!e) return;
     const hist = e.history && e.history.state === "ok" ? e.history.pts : [];
-    trailLine.setLatLngs(hist.length ? hist.concat(e.trail) : e.trail);
+    const pts = hist.length ? hist.concat(e.trail) : e.trail;
+    trailCount = pts.length;
+    const line = (latlngs, color, weight, opacity) =>
+      L.polyline(latlngs, {color, weight, opacity, interactive: false}).addTo(trailLayer);
+    const ll = (p) => [p[0], p[1]];
+    if (isRadar()) { line(pts.map(ll), RADAR_TRAIL, 2.5, .7); return; }
+    line(pts.map(ll), "#1d232b", 5, .35);
+    let run = [], color = null;
+    for (const p of pts) {
+      const c = trailColor(p);
+      if (c !== color && run.length) {
+        run.push(ll(p));  // close the gap: the segment into p keeps the old colour
+        line(run, color, 3, .95);
+        run = [];
+      }
+      color = c;
+      run.push(ll(p));
+    }
+    if (run.length > 1) line(run, color, 3, .95);
   }
 
   function historyText(e) {
@@ -401,6 +436,46 @@ const App = (() => {
       (rt.plausible ? " — may be inaccurate." : " — doesn't match the aircraft's position.");
   }
 
+  // ------------------------------------------------------------ aircraft photo
+  // photo = thumbnail looked up by Python on select (off by default):
+  // {state: "off"|"loading"|"none"|"error"|"ok", src (data: URL), photographer, link, source}
+  function setPhoto(hex, p) {
+    const e = store.get(hex);
+    if (!e) return;
+    if (p.off) e.photo = {state: "off"};
+    else if (p.loading) e.photo = {state: "loading"};
+    else if (p.error) e.photo = {state: "error", error: p.error, source: p.source};
+    else if (!p.photo) e.photo = {state: "none", source: p.source};
+    else e.photo = {state: "ok", ...p.photo};
+    if (hex === selected) showPhoto(e);
+  }
+
+  // Rendered on select and on new data only, not every second with the other fields.
+  function showPhoto(e) {
+    const box = $("p-photo"), img = box.querySelector("img"), msg = box.querySelector(".msg"),
+          a = box.querySelector("a"), ph = e && e.photo;
+    box.hidden = !ph || ph.state === "off";
+    if (box.hidden) { img.removeAttribute("src"); return; }
+    const ok = ph.state === "ok" && /^data:image\/(jpeg|png);base64,/.test(ph.src) &&
+               /^https:\/\//.test(ph.link);
+    box.classList.toggle("nophoto", !ok && ph.state !== "loading");
+    img.hidden = !ok && ph.state !== "loading";
+    if (ok) {
+      if (img.getAttribute("src") !== ph.src) img.src = ph.src;
+      msg.textContent = `© ${ph.photographer} · `;
+      a.textContent = `${ph.source} ↗`;
+      a.href = ph.link;
+      a.title = "Open the photo page in your browser";
+      a.hidden = false;
+      return;
+    }
+    img.removeAttribute("src");
+    a.hidden = true;
+    a.removeAttribute("href");
+    msg.textContent = ph.state === "loading" ? "loading photo…" :
+      ph.state === "error" ? `photo not available (${ph.error})` : `no photo on ${ph.source}`;
+  }
+
   function focus(hex) {
     const e = store.get(hex);
     if (!e) return;
@@ -410,13 +485,20 @@ const App = (() => {
 
   const SQUAWK_NAMES = {"7500": "hijack", "7600": "radio failure", "7700": "emergency"};
   const COMPASS = ["N", "NE", "E", "SE", "S", "SW", "W", "NW"];
+  // ADS-B emitter categories (weights are maximum take-off weight)
+  const CATEGORIES = {A1: "light (< 7 t)", A2: "small (7–34 t)", A3: "large (34–136 t)",
+    A4: "large, high vortex (B757)", A5: "heavy (> 136 t)", A6: "high performance",
+    A7: "rotorcraft", B1: "glider", B2: "lighter than air", B3: "parachutist",
+    B4: "ultralight", B6: "drone (UAV)", B7: "space vehicle", C1: "emergency vehicle",
+    C2: "service vehicle", C3: "obstacle"};
+  const SECTION = "#";  // a row with this key starts a section
 
   function showDetails() {
     const e = store.get(selected);
     if (!e) return;
     const d = e.d;
     $("p-callsign").textContent = d.callsign || d.hex.toUpperCase();
-    $("p-sub").textContent = [d.reg, d.type].filter(Boolean).join(" · ") || "Unknown aircraft";
+    $("p-sub").textContent = [d.reg, d.desc || d.type].filter(Boolean).join(" · ") || "Unknown aircraft";
     const age = Math.max(0, (Date.now() - e.lastSeen) / 1000);
     const badges = [];
     if (d.emergency) badges.push(`<span class="emerg">${(SQUAWK_NAMES[d.squawk] || "emergency").toUpperCase()}</span>`);
@@ -428,32 +510,53 @@ const App = (() => {
     showRouteHeader(e);
     $("p-badges").innerHTML = badges.join("");
 
-    const dash = "—";
-    const alt = d.on_ground ? "Ground" : d.alt_ft == null ? dash : `${fmt(d.alt_ft)} ft · ${fmt(d.alt_ft * 0.3048)} m`;
+    const dash = "—", air = !d.on_ground;
+    const ftm = (ft) => `${fmt(ft)} ft · ${fmt(ft * 0.3048)} m`;
+    const alt = d.on_ground ? "Ground" : d.alt_ft == null ? dash : ftm(d.alt_ft);
     const gs = d.gs_kt == null ? dash : `${fmt(d.gs_kt)} kt · ${fmt(d.gs_kt * 1.852)} km/h`;
     const vr = d.vrate_fpm == null ? dash :
       `${d.vrate_fpm > 0 ? "↑ " : d.vrate_fpm < 0 ? "↓ " : ""}${fmt(Math.abs(d.vrate_fpm))} ft/min · ${fmt(Math.abs(d.vrate_fpm) * 0.00508, 1)} m/s`;
     const hdg = d.track_deg == null ? dash : `${fmt(d.track_deg)}° ${COMPASS[Math.round(d.track_deg / 45) % 8]}`;
     const sq = d.squawk ? d.squawk + (SQUAWK_NAMES[d.squawk] ? ` (${SQUAWK_NAMES[d.squawk]})` : "") : dash;
+    const type = d.desc && d.type ? `${d.desc} (${d.type})` : d.desc || d.type || dash;
+    const cat = d.category ? d.category + (CATEGORIES[d.category] ? ` · ${CATEGORIES[d.category]}` : "") : null;
+    const speeds = [d.ias_kt != null && `IAS ${fmt(d.ias_kt)} kt`, d.tas_kt != null && `TAS ${fmt(d.tas_kt)} kt`,
+                    d.mach != null && `M ${fmt(d.mach, 2)}`].filter(Boolean).join(" · ");
+    const wind = d.wind_dir != null && d.wind_kt != null && air ?
+      `from ${String(Math.round(d.wind_dir) % 360).padStart(3, "0")}° at ${fmt(d.wind_kt)} kt · ${fmt(d.wind_kt * 1.852)} km/h` : null;
     const rows = [
-      ["Callsign", d.callsign || dash],
+      [SECTION, "Aircraft"],
+      ["Type", type],
+      ["Category", cat],
       ["Registration", d.reg || dash],
-      ["Type", [d.type, d.desc].filter(Boolean).join(" — ") || dash],
+      ["Built", d.year],
       ["Operator", d.operator],
+      ["ICAO hex", d.hex.toUpperCase()],
+      [SECTION, "Flight"],
+      ["Callsign", d.callsign || dash],
       ...routeRows(e),
+      ["Squawk", sq],
+      [SECTION, "Now"],
       ["Altitude", alt],
+      ["GPS altitude", air && d.alt_geom_ft != null ? ftm(d.alt_geom_ft) : null],
+      ["Selected alt.", air && d.sel_alt_ft != null ? ftm(Math.round(d.sel_alt_ft / 100) * 100) : null],
       ["Ground speed", gs],
+      ["Airspeed", air && speeds ? speeds : null],
       ["Vertical rate", vr],
       ["Track", hdg],
-      ["Squawk", sq],
+      ["Wind", wind],
+      ["Outside temp.", air && d.oat_c != null ? `${fmt(d.oat_c)} °C` : null],
+      [SECTION, "Position"],
       ["Position", `${d.lat.toFixed(4)}, ${d.lon.toFixed(4)}`],
+      ["Position from", d.pos_source],
       ["Last seen", `${fmt(age)} s ago`],
       ["Flight path", historyText(e)],
-      ["ICAO hex", d.hex.toUpperCase()],
       ["Source", d.source],
-    ];
-    $("p-fields").tBodies[0].innerHTML = rows.filter((r) => r[1] != null)
-      .map(([k, v]) => `<tr><th>${k}</th><td>${esc(v)}</td></tr>`).join("");
+    ].filter((r) => r[1] != null);
+    $("p-fields").tBodies[0].innerHTML = rows
+      .filter((r, i) => r[0] !== SECTION || (rows[i + 1] && rows[i + 1][0] !== SECTION))
+      .map(([k, v]) => k === SECTION ? `<tr class="sec"><th colspan="2">${esc(v)}</th></tr>`
+                                     : `<tr><th>${esc(k)}</th><td>${esc(v)}</td></tr>`).join("");
   }
 
   // ------------------------------------------------------------ messages
@@ -512,8 +615,7 @@ const App = (() => {
       render(e);
       e.el.classList.toggle("stale", Date.now() - e.lastSeen > STALE_AFTER_MS);
     }
-    trailLine.setStyle({color: radar ? "#9dffb4" : "#d6336c", opacity: radar ? .7 : .85});
-    if (selected) drawRoute();
+    if (selected) { drawTrail(); drawRoute(); $("alt-legend").hidden = radar; }
     Scope.redraw();
   }
 
@@ -761,6 +863,6 @@ const App = (() => {
   }
 
   // _debug is for automated tests only (tests/ and manual profiling).
-  return {init, update, focus, select, deselect, setError, toast, stats, setHistory, setRoute,
-          setStyle, _debug: () => ({map, store, trailLine, routeLayer, tiles, disp, Scope})};
+  return {init, update, focus, select, deselect, setError, toast, stats, setHistory, setRoute, setPhoto,
+          setStyle, _debug: () => ({map, store, trailLayer, trailCount, routeLayer, tiles, disp, Scope})};
 })();

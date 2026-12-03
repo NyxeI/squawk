@@ -34,6 +34,15 @@ def clean_str(v, max_len: int) -> str | None:
     return s[:max_len] or None
 
 
+EXTRA_KEYS = ("alt_geom_ft", "sel_alt_ft", "ias_kt", "tas_kt", "mach", "wind_dir", "wind_kt",
+              "oat_c", "pos_source", "year")
+
+
+def no_extras() -> dict:
+    """The optional detail fields of the aircraft model, all unknown."""
+    return dict.fromkeys(EXTRA_KEYS)
+
+
 class SourceError(Exception):
     """A fetch failed. ``retry_after`` (seconds) is set when the server asked us to wait."""
 
@@ -190,12 +199,13 @@ def _reject_constant(name):
     raise ValueError(f"non-standard JSON constant {name}")  # NaN / Infinity
 
 
-def _read_body(resp: requests.Response, name: str) -> bytes:
+def _read_body(resp: requests.Response, name: str, max_bytes: int | None = None) -> bytes:
+    max_bytes = MAX_RESPONSE_BYTES if max_bytes is None else max_bytes
     chunks, size = [], 0
     deadline = time.monotonic() + 3 * HTTP_TIMEOUT_S  # no endless trickling responses either
     for chunk in resp.iter_content(64 * 1024):
         size += len(chunk)
-        if size > MAX_RESPONSE_BYTES:
+        if size > max_bytes:
             raise SourceError(f"{name}: response too large")
         if time.monotonic() > deadline:
             raise SourceError(f"{name}: response took too long")
@@ -204,9 +214,11 @@ def _read_body(resp: requests.Response, name: str) -> bytes:
 
 
 def http_request(method: str, url: str, name: str, limiter: RateLimiter | None = None,
-                 quota: Quota | None = None, none_on: tuple[int, ...] = (), **kw):
+                 quota: Quota | None = None, none_on: tuple[int, ...] = (), raw: bool = False,
+                 max_bytes: int | None = None, **kw):
     """Perform an HTTP request and return decoded JSON, raising SourceError on any failure.
     Status codes in ``none_on`` (e.g. 404 = "not known") return None instead of raising.
+    With ``raw`` the result is (body bytes, Content-Type) instead of JSON.
 
     HTTPS only, TLS verified, redirects are never followed (a redirect could carry the
     OpenSky secret elsewhere or downgrade to http), and the body is capped in size."""
@@ -227,7 +239,7 @@ def http_request(method: str, url: str, name: str, limiter: RateLimiter | None =
                 quota.update(resp.headers)
             if resp.status_code in none_on:
                 return None
-            body = _read_body(resp, name)
+            body = _read_body(resp, name, max_bytes)
         finally:
             resp.close()
     except requests.Timeout:
@@ -250,6 +262,8 @@ def http_request(method: str, url: str, name: str, limiter: RateLimiter | None =
             pass
         msg = f"{name}: HTTP {resp.status_code}" + (f" — {detail}" if detail else "")
         raise SourceError(msg, _retry_after(resp))
+    if raw:
+        return body, resp.headers.get("Content-Type", "")
     try:
         return json.loads(body, parse_constant=_reject_constant)
     except ValueError:

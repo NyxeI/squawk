@@ -6,10 +6,17 @@ ADS-B data and needs no API keys.
 - Live map. Aircraft icons are rotated to their track and colored by altitude
   (ground grey → orange → green → blue → purple).
 - Automatic refresh of the aircraft in the visible area.
-- Details panel with callsign, registration, type, altitude, speed, vertical rate, track,
-  squawk, position and last seen. Values are shown in dual units.
-- The flight path of the selected aircraft since takeoff. It is loaded when you click the
-  aircraft and then extended with every update.
+- Details panel in sections: aircraft (type and model, weight category, registration, year
+  built, operator), flight (callsign, route, squawk), current state (barometric and GPS
+  altitude, selected altitude, ground speed, IAS/TAS/Mach, vertical rate, track, wind,
+  outside temperature) and position (incl. whether it came from ADS-B or MLAT). Values are
+  shown in dual units. What's available depends on the source and the aircraft's
+  transponder; OpenSky sends no aircraft type, speeds or weather.
+- The flight path of the selected aircraft since takeoff, colored by altitude with the same
+  scale as the icons (legend at the bottom left). It is loaded when you click the aircraft
+  and then extended with every update.
+- Optional aircraft photo in the details panel, with the photographer's name and a link to
+  the photo page (*Settings… → Aircraft photos*; **off by default**).
 - The likely route of the selected flight: origin and destination airport, airline, remaining
   distance, and a dashed great-circle line on the map. A route that doesn't fit the aircraft's
   position is marked *ROUTE UNCONFIRMED*.
@@ -127,6 +134,13 @@ for anonymous OpenSky. On HTTP 429, timeouts or network errors, Squawk backs off
 exponentially (×2, at most 60 s, or longer if the server asks), keeps the last data on the
 map, greys it out after 30 s, and recovers on its own.
 
+**Aircraft photos** (off by default): *Settings… → Aircraft photos* picks
+[airport-data.com](https://airport-data.com) or [Planespotters.net](https://www.planespotters.net).
+On select, Squawk asks the provider for one thumbnail by ICAO hex, downloads it, and shows it
+with the photographer's name and a link to the photo page (opens in your browser). Photos are
+kept in memory for 6 hours and never saved to disk. Many private and military aircraft have
+no photo. airport-data.com thumbnails are small (200 px wide) and look soft in the panel.
+
 When you zoom out beyond 250 nm, only a 250 nm circle around the map center is queried.
 
 Map tiles © [OpenStreetMap](https://www.openstreetmap.org/copyright) contributors.
@@ -139,6 +153,8 @@ Flight routes via [adsbdb](https://github.com/mrjackwills/adsbdb). The route dat
 of David Taylor, Edinburgh and Jim Mason, Glasgow, and may not be copied, published, or
 incorporated into other databases without the explicit permission of David J Taylor,
 Edinburgh. Squawk only displays live lookups and doesn't store or redistribute them.
+Aircraft photos © their photographers, credited and linked next to each photo; Squawk shows
+them only as live lookups and doesn't store or redistribute them.
 
 ## Privacy & security
 
@@ -150,8 +166,12 @@ What Squawk sends, and to whom:
 | OpenStreetMap tile servers | when you pan or zoom (not in the black radar scope) | your IP address and the map tiles you view (tiles are cached on disk) |
 | adsb.lol / OpenSky | when you click an aircraft | which aircraft you selected (for its flight history) |
 | adsbdb.com | when you click an airliner | its callsign (for the route) |
+| airport-data.com or Planespotters.net | when you click an aircraft, **only if photos are switched on** | its ICAO hex (for the photo) |
 
 - The User-Agent is just `Squawk/<version>`; no account, no telemetry, no analytics, no cookies.
+  One exception: Planespotters refuses apps that name no contact, so requests to Planespotters
+  (and only those) send `Squawk/<version> (+https://github.com/NyxeI/squawk)`. airport-data.com
+  gets the plain User-Agent.
 - **Proxy:** *Settings… → Proxy* routes all API calls and map tiles through a SOCKS5 or HTTP
   proxy, e.g. `socks5h://127.0.0.1:9050` for Tor, or an SSH tunnel (`ssh -D 1080 host`, then
   `socks5h://127.0.0.1:1080`). If the proxy is unreachable or unusable, Squawk stays offline

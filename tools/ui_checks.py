@@ -47,6 +47,8 @@ args = {"interaction": ["--mock"], "outage": ["--mock", "--mock-outage", "8:45"]
         "perf": ["--mock", "--mock-count", "2000"], "perf-radar": ["--mock", "--mock-count", "2000"],
         "radar": ["--mock"], "security": ["--mock"], "live": []}[mode]
 w = MainWindow(parse_args(args))
+if mode == "interaction":
+    w.settings.photo_source = "airport-data"  # --mock: simulated photos, no network
 w.resize(1280, 800)
 w.show()
 
@@ -74,8 +76,8 @@ STATE_JS = """
         t = document.getElementById('toast');
   return {count: st.size, stale, sel: App.stats().selected,
           panel: !p.hidden, callsign: document.getElementById('p-callsign').textContent,
-          rows: document.querySelectorAll('#p-fields tr').length,
-          trail: d.trailLine.getLatLngs().length,
+          rows: document.querySelectorAll('#p-fields tr:not(.sec)').length,
+          trail: d.trailCount,
           notice: n.hidden ? null : n.textContent, toast: t.hidden ? null : t.textContent,
           zoom: d.map.getZoom()};
 """
@@ -103,13 +105,38 @@ if mode == "interaction":
         check("marker click selects", s["sel"] == ctx["hex"], s),
         check("details panel shown with fields", s["panel"] and s["rows"] >= 10, f"rows={s['rows']}"),
         ctx.update(trail0=s["trail"]), shot("1-selected"))))
-    at(8, lambda: js("""const r = {}; for (const tr of document.querySelectorAll('#p-fields tr'))
+    at(8, lambda: js("""const r = {}; for (const tr of document.querySelectorAll('#p-fields tr:not(.sec)'))
                            r[tr.cells[0].textContent] = tr.cells[1].textContent;
-                         return {fp: r['Flight path'], trail: App._debug().trailLine.getLatLngs().length};""",
+                         return {fp: r['Flight path'], trail: App._debug().trailCount};""",
                      lambda r: (check("history loaded on select", r["trail"] >= 80 and
                                       r["fp"].startswith("since"), r),
                                 ctx.update(trail0=r["trail"]), shot("1b-history"))))
-    at(8.5, lambda: js("""const r = {}; for (const tr of document.querySelectorAll('#p-fields tr'))
+    at(8.2, lambda: js("""const d = App._debug(), cols = new Set();
+                           d.trailLayer.eachLayer((l) => cols.add(l.options.color));
+                           const lg = document.getElementById('alt-legend');
+                           const secs = [...document.querySelectorAll('#p-fields tr.sec')].map((t) => t.textContent);
+                           const r = {}; for (const tr of document.querySelectorAll('#p-fields tr:not(.sec)'))
+                             r[tr.cells[0].textContent] = tr.cells[1].textContent;
+                           return {colors: cols.size, legend: !lg.hidden && lg.offsetWidth > 0, secs,
+                                   type: r['Type'], cat: r['Category'], pos: r['Position from']};""",
+                       lambda r: (check("trail coloured by altitude (climb in history) + legend",
+                                        r["colors"] >= 4 and r["legend"], r),
+                                  check("panel sections + aircraft fields",
+                                        r["secs"][:2] == ["Aircraft", "Flight"] and r["type"]
+                                        and r["cat"] and r["pos"], r))))
+    def photo_check(r):
+        from squawk.sources.photos import MockPhotos
+        want = MockPhotos().fetch(ctx["hex"])
+        if want:
+            check("photo shown with credit + link", r["shown"] and r["w"] > 0 and r["img"]
+                  and r["cap"].startswith("© Simulated") and r["href"].startswith("https://"), r)
+        else:
+            check("no-photo message", r["shown"] and not r["img"] and "no photo" in r["cap"], r)
+    at(8.3, lambda: js("""const b = document.getElementById('p-photo'), i = b.querySelector('img');
+                           return {shown: !b.hidden, img: !i.hidden, w: i.naturalWidth,
+                                   cap: b.querySelector('figcaption').textContent,
+                                   href: b.querySelector('a').href};""", photo_check))
+    at(8.5, lambda: js("""const r = {}; for (const tr of document.querySelectorAll('#p-fields tr:not(.sec)'))
                              r[tr.cells[0].textContent] = tr.cells[1].textContent;
                            const box = document.getElementById('p-route');
                            return {from: r['From'], to: r['To'], airline: r['Airline'], header: !box.hidden,
@@ -120,7 +147,7 @@ if mode == "interaction":
                                         and r["layers"] >= 3, r), shot("1c-route"))))
     at(18, lambda: state(lambda s: check("trail grows over polls", s["trail"] > ctx["trail0"],
                                          f"{ctx['trail0']} -> {s['trail']}")))
-    at(18.5, lambda: js("""const r = {}; for (const tr of document.querySelectorAll('#p-fields tr'))
+    at(18.5, lambda: js("""const r = {}; for (const tr of document.querySelectorAll('#p-fields tr:not(.sec)'))
                               r[tr.cells[0].textContent] = tr.cells[1].textContent; return r;""",
                         lambda r: (log("panel fields:", r),
                                    check("dual units", " ft · " in r.get("Altitude", "") and
@@ -131,8 +158,12 @@ if mode == "interaction":
         QTest.keyClick(w.webview.focusProxy() or w.webview, Qt.Key_Escape)
     at(19, esc)
     at(20, lambda: state(lambda s: check("Esc deselects", s["sel"] is None and not s["panel"], s)))
-    at(20.2, lambda: js("return App._debug().routeLayer.getLayers().length",
-                        lambda n: check("deselect removes route line", n == 0, n)))
+    at(20.2, lambda: js("""const d = App._debug();
+                           return [d.routeLayer.getLayers().length, d.trailLayer.getLayers().length,
+                                   document.getElementById('alt-legend').hidden,
+                                   document.getElementById('p-photo').hidden];""",
+                        lambda n: check("deselect removes route line, trail, legend and photo",
+                                        n == [0, 0, True, True], n)))
     at(21, lambda: w.search("mayday1"))
     at(24, lambda: state(lambda s: (
         check("search selects + pans to MAYDAY1", s["panel"] and s["callsign"] == "MAYDAY1", s),
@@ -336,9 +367,9 @@ elif mode == "live":
                   && /^[0-9a-f]{6}$/.test(h)) { e.marker.fire('click'); return h; } return null;""",
                       lambda h: log("selected", h)))
     at(16, lambda: js("App._debug().map.panBy([400, 0], {animate: false}); return 1", lambda _: None))
-    at(23, lambda: js("""const r = {}; for (const tr of document.querySelectorAll('#p-fields tr'))
+    at(23, lambda: js("""const r = {}; for (const tr of document.querySelectorAll('#p-fields tr:not(.sec)'))
                            r[tr.cells[0].textContent] = tr.cells[1].textContent;
-                         return {fp: r['Flight path'], trail: App._debug().trailLine.getLatLngs().length};""",
+                         return {fp: r['Flight path'], trail: App._debug().trailCount};""",
                       lambda r: check(f"{src}: flight history", r and (r["fp"] or "").startswith("since"), r)))
     at(24, lambda: (
         log("fetch start times:", [round(x - T0, 1) for x in ctx["starts"]]),
@@ -386,13 +417,30 @@ if mode == "security":
     at(6, lambda: js(f"""App.update({{aircraft: [{json.dumps(EVIL)}], source: "x", merge: true}});
                         App.select("abcdef"); App.setRoute("abcdef", {json.dumps(ROUTE)}); return 1""",
                      lambda _: None))
+    at(6.8, lambda: js("return document.getElementById('p-photo').hidden",
+                       lambda h: check("photos off by default (no photo slot, no lookup)",
+                                       h and not w.photo_providers, h)))
+    PHOTO = {"photo": {"src": "data:image/png;base64,iVBORw0KGgo=", "link": "javascript:window.__pwned=3",
+                       "photographer": XSS, "source": XSS}, "error": None, "source": XSS}
+    PHOTO2 = dict(PHOTO, photo=dict(PHOTO["photo"], link="https://airport-data.com/x"))
+    at(6.85, lambda: js(f"App.setPhoto('abcdef', {json.dumps(PHOTO)}); return 1", lambda _: None))
+    at(6.9, lambda: js("""const b = document.getElementById('p-photo'), a = b.querySelector('a');
+        return {shown: !b.hidden, img: !b.querySelector('img').hidden, href: a.getAttribute('href')};""",
+                       lambda r: check("photo with a javascript: link is not shown", r["shown"]
+                                       and not r["img"] and r["href"] is None, r)))
+    at(6.95, lambda: js(f"App.setPhoto('abcdef', {json.dumps(PHOTO2)}); return 1", lambda _: None))
     at(7, lambda: js("""const p = document.getElementById('panel');
-        return {imgs: p.querySelectorAll('img').length, scripts: p.querySelectorAll('script').length,
+        return {imgs: [...p.querySelectorAll('img')].filter((i) => !i.closest('#p-photo')).length, scripts: p.querySelectorAll('script').length,
                 pwned: window.__pwned || null, shown: p.textContent.includes('<img src=x'),
                 tooltips: [...document.querySelectorAll('.leaflet-tooltip img, .leaflet-tooltip script')].length};""",
                      lambda r: (check("hostile API text is shown as text, never as HTML",
                                       r["imgs"] == 0 and r["scripts"] == 0 and r["tooltips"] == 0
                                       and r["pwned"] is None and r["shown"], r), shot("sec-xss"))))
+    at(7.1, lambda: js("""const b = document.getElementById('p-photo');
+        return {els: b.querySelectorAll('*').length, text: b.textContent.includes('<img src=x'),
+                href: b.querySelector('a').href};""",
+                       lambda r: check("hostile photographer/source shown as text", r["els"] == 4
+                                       and r["text"] and r["href"] == "https://airport-data.com/x", r)))
     at(7.3, lambda: js("App.setStyle({style: 'radar'}); return 1", lambda _: None))
     at(7.6, lambda: js("""const el = App._debug().store.get('abcdef').el;
         return {imgs: el.querySelectorAll('img, script').length, pwned: window.__pwned || null,

@@ -165,6 +165,19 @@ class Settings:
         self.q.setValue("display/range_rings", bool(v))
 
     @property
+    def photo_source(self) -> str:
+        """Aircraft photos: "off" (default; a lookup names the selected aircraft to the
+        provider), "airport-data" or "planespotters"."""
+        from squawk.sources.photos import PHOTO_CHOICES
+        v = self._get("privacy/photos", "off", str)
+        return v if v in PHOTO_CHOICES else "off"
+
+    @photo_source.setter
+    def photo_source(self, v: str):
+        from squawk.sources.photos import PHOTO_CHOICES
+        self.q.setValue("privacy/photos", v if v in PHOTO_CHOICES else "off")
+
+    @property
     def display(self) -> dict:
         """What the page needs: passed to App.init / App.setStyle."""
         return {"style": self.style, "background": self.radar_background,

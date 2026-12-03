@@ -10,7 +10,7 @@ items: `STATUS.md`. Read it first and update it at the end of a session.**
 ```sh
 python -m squawk                 # live (default source adsb.fi)
 python -m squawk --mock          # offline simulated traffic (--mock-count N, --mock-outage A:B)
-python -m pytest -q              # 71 tests incl. offscreen smoke test (~8 s)
+python -m pytest -q              # 90 tests incl. offscreen smoke test (~8 s)
 
 # end-to-end UI checks, offscreen, with throwaway settings
 # (modes: interaction | radar | outage | perf | perf-radar | security | live SRC; perf-radar
@@ -56,7 +56,9 @@ Dependencies on this machine come from Arch packages: `pyside6`, `qt6-webengine`
 - `squawk/sources/`: `base.py` (Source interface, `http_request`, `Quota`, `RateLimiter`),
   `adsbx_v2.py` (adsb.fi / adsb.lol / airplanes.live share one parser; adsb.lol trace client),
   `opensky.py` (OAuth2 token manager, `/tracks`), `mock.py` (fixtures + synthetic orbits),
-  `routes.py` (callsign → origin/destination via adsbdb, plausibility check, `MockRoutes`).
+  `routes.py` (callsign → origin/destination via adsbdb, plausibility check, `MockRoutes`),
+  `photos.py` (airport-data.com / Planespotters thumbnail by hex, downloaded in Python and sent
+  to the page as a `data:` URL, so the CSP has no photo host; `MockPhotos` for `--mock`).
 - `squawk/backoff.py`: `Backoff` and `quota_interval` (pure Python, unit-tested).
 - `squawk/settings.py`: QSettings INI at `~/.config/Squawk/Squawk.ini`, created 0600; migrates once
   from `~/.config/SkyTrack/SkyTrack.ini`.
@@ -111,7 +113,11 @@ Dependencies on this machine come from Arch packages: `pyside6`, `qt6-webengine`
   cached 6 h per callsign. adsb.lol `/api/0/routeset` returned empty 201s on 2026-12-03.
 - adsb.fi: 1 request/s. OpenSky anonymous: 400 credits/day. airplanes.live: currently 403.
 - Every request must send the `USER_AGENT` from `squawk/__init__.py` (`Squawk/<version>`, no URL
-  on purpose, so requests can't be tied to the GitHub account).
+  on purpose, so requests can't be tied to the GitHub account). **Only exception:** Planespotters
+  answers 403 without a contact in the UA, so `photos.Planespotters` sends
+  `Squawk/<version> (+REPO_URL)` (user decision 2026-12-03). Photos are off by default.
+- Photos: a result without photographer and https link back is dropped; never commit recorded
+  provider responses (photographer credits are third-party data), tests use invented ones.
 
 ## Conventions
 

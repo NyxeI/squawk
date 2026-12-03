@@ -9,7 +9,7 @@ import time
 from pathlib import Path
 
 from squawk.sources.adsbx_v2 import parse_adsbx
-from squawk.sources.base import EMERGENCY_SQUAWKS, Source, SourceError, distance_nm
+from squawk.sources.base import EMERGENCY_SQUAWKS, Source, no_extras, SourceError, distance_nm
 
 FIXTURES = Path(__file__).resolve().parents[2] / "tests" / "fixtures"
 CENTER = (50.0379, 8.5622)  # Frankfurt airport
@@ -80,10 +80,13 @@ def _synthetic(n: int, rng: random.Random) -> list[dict]:
             "vrate_fpm": 0 if ground else rng.choice([0, 0, 0, 64, -64, 1280, -960]),
             "squawk": squawk, "emergency": False, "military": rng.random() < 0.03,
             "category": cat, "seen_s": 0.0, "source": "mock",
+            **no_extras(), "pos_source": "ADS-B",
+            "alt_geom_ft": None if alt is None else alt + rng.randint(-4, 12) * 25,
         })
     if out:  # one guaranteed airborne emergency for testing the highlight
         out[0].update(callsign="MAYDAY1", squawk="7700", emergency=True, on_ground=False,
-                      category="A3", type="A320", alt_ft=9000, gs_kt=280.0, vrate_fpm=-1500)
+                      category="A3", type="A320", alt_ft=9000, alt_geom_ft=9150, gs_kt=280.0,
+                      vrate_fpm=-1500)
     return out
 
 
@@ -120,7 +123,8 @@ class MockSource(Source):
         return [a for a in self.all(t) if distance_nm(lat, lon, a["lat"], a["lon"]) <= radius_nm]
 
     def fetch_trace(self, hex_):
-        """The last 30 minutes of the simulated orbit, every 20 s."""
+        """The last 30 minutes of the simulated orbit, every 20 s. Airborne aircraft climb
+        from the ground during the first 15 minutes, so the altitude colours show."""
         t = self._check()
         tr = next((tr for tr in self.tracks if tr.base["hex"] == hex_), None)
         if tr is None or tr.gs <= 0:
@@ -129,7 +133,11 @@ class MockSource(Source):
         out = []
         for back in range(1800, 0, -20):
             a = tr.at(t - back)
-            out.append([round(now - back, 1), a["lat"], a["lon"], a["alt_ft"]])
+            alt = a["alt_ft"]
+            if alt is not None:
+                climb = min(1.0, (1800 - back) / 900)
+                alt = int(alt * climb) if climb > 0 else None  # None = on the ground
+            out.append([round(now - back, 1), a["lat"], a["lon"], alt])
         return out
 
     def lookup_one(self, kind, value):

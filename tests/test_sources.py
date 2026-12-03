@@ -13,7 +13,8 @@ from squawk.sources.opensky import clamp_bbox, parse_opensky
 FX = Path(__file__).parent / "fixtures"
 KEYS = {"hex", "callsign", "reg", "type", "desc", "operator", "lat", "lon", "alt_ft",
         "on_ground", "gs_kt", "track_deg", "vrate_fpm", "squawk", "emergency", "military",
-        "category", "seen_s", "source"}
+        "category", "seen_s", "source", "alt_geom_ft", "sel_alt_ft", "ias_kt", "tas_kt", "mach",
+        "wind_dir", "wind_kt", "oat_c", "pos_source", "year"}
 
 
 def load(name):
@@ -100,6 +101,26 @@ def test_opensky_fixture():
         assert a["source"] == "opensky"
 
 
+def test_extra_fields_from_live_fixture():
+    a = next(x for x in parse_adsbx(load("adsbfi_area.json"), "x") if x["hex"] == "4b906c")
+    assert (a["alt_ft"], a["alt_geom_ft"], a["sel_alt_ft"]) == (35000, 36050, 35008)
+    assert (a["ias_kt"], a["tas_kt"], a["mach"]) == (264, 450, 0.78)
+    assert (a["wind_dir"], a["wind_kt"], a["oat_c"]) == (290, 14, -54)
+    assert a["pos_source"] == "ADS-B" and a["desc"] == "AIRBUS A-320"
+
+
+def test_extra_fields_bad_values():
+    a = parse_adsbx({"ac": [{"hex": "abc123", "lat": 1, "lon": 2, "alt_geom": "x", "ias": -5,
+                             "mach": True, "wd": 999, "oat": "nan", "type": "mlat",
+                             "nav_altitude_mcp": 1e9, "nav_altitude_fms": 12000,
+                             "year": "19<b>"}]}, "x")[0]
+    assert a["alt_geom_ft"] is a["ias_kt"] is a["mach"] is a["wind_dir"] is a["oat_c"] is None
+    assert a["sel_alt_ft"] == 12000 and a["pos_source"] == "MLAT" and a["year"] is None
+    b = parse_adsbx({"ac": [{"hex": "abc124", "lat": 1, "lon": 2, "type": "<svg>", "year": "2014"}]},
+                    "x")[0]
+    assert b["pos_source"] == "other" and b["year"] == "2014"
+
+
 def test_opensky_conversion():
     now = 1000
     s = ["3c4a10", "DLH519  ", "Germany", 998, 999, 8.2, 50.05, 3345.18, False, 156.31,
@@ -108,6 +129,7 @@ def test_opensky_conversion():
     assert a["alt_ft"] == 10975 and a["gs_kt"] == pytest.approx(303.8, abs=0.1)
     assert a["vrate_fpm"] == -65 and a["category"] == "A3" and a["emergency"]
     assert a["seen_s"] == 1 and a["callsign"] == "DLH519"
+    assert a["alt_geom_ft"] == 11600 and a["pos_source"] == "ADS-B"
     ground = ["abc123", None, "X", 1, 1, 8.0, 50.0, None, True, 0, 250, None, None, None,
               None, False, 0]  # 17 fields: non-extended response
     g = parse_opensky({"time": 1, "states": [ground]})[0]
@@ -233,6 +255,10 @@ def test_mock_history():
     m = MockSource(count=20)
     pts = m.fetch_trace(m.tracks[5].base["hex"])
     assert len(pts) == 90 and all(a[0] < b[0] for a, b in zip(pts, pts[1:]))
+    alts = [p[3] for p in pts]
+    if m.tracks[5].base["alt_ft"]:  # climbs from the ground, then level
+        assert alts[0] is None and alts[-1] == m.tracks[5].base["alt_ft"]
+        assert all((x or 0) <= (y or 0) for x, y in zip(alts, alts[1:]))
     assert m.fetch_trace("000000") == []
 
 

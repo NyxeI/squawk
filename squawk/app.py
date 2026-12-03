@@ -27,6 +27,7 @@ from squawk.settings import Settings, profile_dir
 from squawk.sources import SOURCES, Source, SourceError, make_source
 from squawk.sources.base import PROXY, chromium_proxy_flag, coarse_query, validate_proxy
 from squawk.sources.mock import MockSource
+from squawk.sources.photos import PROVIDERS as PHOTO_PROVIDERS, MockPhotos
 from squawk.sources.routes import MockRoutes, RouteLookup, is_route_callsign, route_plausible
 from squawk.webscheme import HOME, SCHEME, WebSchemeHandler, is_home, register_scheme
 
@@ -164,6 +165,17 @@ class SettingsDialog(QDialog):
                        "Takes effect after a restart.")
         pnote.setWordWrap(True)
         form.addRow(pnote)
+        self.photos = QComboBox()
+        self.photos.addItem("Off", "off")
+        self.photos.addItem("airport-data.com", "airport-data")
+        self.photos.addItem("Planespotters.net (sends the project URL)", "planespotters")
+        self.photos.setCurrentIndex(self.photos.findData(settings.photo_source))
+        form.addRow("Aircraft photos", self.photos)
+        phnote = QLabel("A photo lookup tells the provider which aircraft you selected. "
+                        "Planespotters only answers apps that name a contact, so its requests "
+                        "carry the project's GitHub URL; all other requests don't.")
+        phnote.setWordWrap(True)
+        form.addRow(phnote)
         self.remember = QCheckBox("Remember the map position between launches")
         self.remember.setChecked(settings.remember_view)
         form.addRow(self.remember)
@@ -226,6 +238,8 @@ class MainWindow(QMainWindow):
         self.known: dict[str, dict] = {}  # hex -> latest aircraft dict (area + search results)
         self.routes = MockRoutes() if self.mock else RouteLookup()
         self.route_cache: dict[str, tuple[float, dict | None]] = {}  # callsign -> (at, route)
+        self.photo_providers: dict = {}  # key -> provider (one rate limiter each)
+        self.photo_cache: dict[tuple[str, str], tuple[float, dict | None]] = {}  # (provider, hex)
         self.source: Source = self._create_source(self.settings.source)
 
         self._build_ui()
@@ -496,6 +510,7 @@ class MainWindow(QMainWindow):
             self.settings.opensky_credentials = dlg.credentials()
             self.settings.adsblol_key = dlg.adsblol_key()
             self.settings.remember_view = dlg.remember.isChecked()
+            self.settings.photo_source = dlg.photos.currentData()
             self.settings.style = dlg.style.currentData()
             self.settings.radar_background = dlg.background.currentData()
             self.settings.range_rings = dlg.rings.isChecked()
@@ -513,6 +528,7 @@ class MainWindow(QMainWindow):
         if not hex_:
             return
         self._lookup_route(hex_)
+        self._lookup_photo(hex_)
         cached = self.history.get(hex_)
         if cached and time.monotonic() - cached[0] < self.HISTORY_TTL_S:
             self._send_history(hex_, cached[1], None)
@@ -534,6 +550,47 @@ class MainWindow(QMainWindow):
     def _send_history(self, hex_, points, error):
         payload = {"points": points or [], "error": error}
         self.js(f"App.setHistory({json.dumps(hex_)}, {json.dumps(payload)})")
+
+    # ------------------------------------------------------------ aircraft photo
+    PHOTO_TTL_S = 6 * 3600  # in memory only
+    PHOTO_CACHE_MAX = 40    # thumbnails are up to 1 MB each as data: URLs
+
+    def _photo_provider(self):
+        key = self.settings.photo_source
+        if key == "off":
+            return None
+        if self.mock:
+            key = "mock"
+        if key not in self.photo_providers:
+            self.photo_providers[key] = MockPhotos() if key == "mock" else PHOTO_PROVIDERS[key]()
+        return self.photo_providers[key]
+
+    def _lookup_photo(self, hex_: str):
+        prov = self._photo_provider()
+        if prov is None:
+            self.js(f"App.setPhoto({json.dumps(hex_)}, {{\"off\": true}})")
+            return
+        ck = (prov.key, hex_)
+        cached = self.photo_cache.get(ck)
+        if cached and time.monotonic() - cached[0] < self.PHOTO_TTL_S:
+            self._send_photo(hex_, cached[1], None, prov)
+            return
+        self.js(f"App.setPhoto({json.dumps(hex_)}, {{\"loading\": true}})")
+        job = Job(lambda: prov.fetch(hex_))
+        job.signals.done.connect(lambda p: self._on_photo(hex_, ck, p, None, prov))
+        job.signals.failed.connect(lambda e: self._on_photo(hex_, ck, None, e, prov))
+        self._start(job)
+
+    def _on_photo(self, hex_, ck, photo, err, prov):
+        if err is None:
+            self.photo_cache[ck] = (time.monotonic(), photo)
+            while len(self.photo_cache) > self.PHOTO_CACHE_MAX:
+                self.photo_cache.pop(next(iter(self.photo_cache)))
+        self._send_photo(hex_, photo, err.message if err else None, prov)
+
+    def _send_photo(self, hex_, photo, error, prov):
+        payload = {"photo": photo, "error": error, "source": prov.name}
+        self.js(f"App.setPhoto({json.dumps(hex_)}, {json.dumps(payload)})")
 
     # ------------------------------------------------------------ flight route
     ROUTE_TTL_S = 6 * 3600  # in memory only; routes per callsign rarely change within a day
