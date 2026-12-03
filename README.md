@@ -117,8 +117,9 @@ set QTWEBENGINE_CHROMIUM_FLAGS=--disable-gpu                # Windows (cmd), the
 | **OpenSky Network** | Anonymous: 400 credits/day, 10 s resolution, minimum interval 30 s. For 4,000 credits/day, create an API client on opensky-network.org and enter its client ID and secret under *Settings…*. Without `keyring` they are stored in plain text in the settings file (see *Platform differences*), which only you can read. |
 
 **Flight history:** for adsb.fi, adsb.lol and airplanes.live, the path comes from adsb.lol's
-trace API, the only public one of the three. Each selected aircraft costs one request from
-the adsb.lol quota, and the result is cached for 5 minutes. With OpenSky, the path comes from
+trace API, the only public one of the three. Each selected aircraft costs two requests from
+the adsb.lol quota (the full trace lags up to ~15 minutes, so the recent part is fetched too),
+and the result is cached for 5 minutes. With OpenSky, the path comes from
 OpenSky's `/tracks` endpoint, which uses OpenSky credits. On anonymous OpenSky it can take up
 to 10 s to appear.
 

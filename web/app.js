@@ -295,14 +295,32 @@ const App = (() => {
   const RADAR_TRAIL = "#9dffb4";
   const trailColor = (p) => altColor({on_ground: p[3], alt_ft: p[2] == null ? null : Math.round(p[2] / 1000) * 1000});
 
+  // Chaikin corner cutting, drawing only: polled positions are ~5 s apart, so turns came out
+  // as visible corners. Segments over 5 km (coverage gaps) stay straight; both ends are kept.
+  function smoothTrail(pts) {
+    for (let pass = 0; pass < 2 && pts.length > 2; pass++) {
+      const out = [pts[0]];
+      for (let i = 0; i < pts.length - 1; i++) {
+        const a = pts[i], b = pts[i + 1];
+        if (L.latLng(a[0], a[1]).distanceTo([b[0], b[1]]) > 5000) { out.push(a, b); continue; }
+        out.push([.75 * a[0] + .25 * b[0], .75 * a[1] + .25 * b[1], ...a.slice(2)],
+                 [.25 * a[0] + .75 * b[0], .25 * a[1] + .75 * b[1], ...b.slice(2)]);
+      }
+      out.push(pts[pts.length - 1]);
+      pts = out;
+    }
+    return pts;
+  }
+
   function drawTrail() {
     trailLayer.clearLayers();
     trailCount = 0;
     const e = store.get(selected);
     if (!e) return;
     const hist = e.history && e.history.state === "ok" ? e.history.pts : [];
-    const pts = hist.length ? hist.concat(e.trail) : e.trail;
-    trailCount = pts.length;
+    const raw = hist.length ? hist.concat(e.trail) : e.trail;
+    trailCount = raw.length;
+    const pts = smoothTrail(raw);
     const line = (latlngs, color, weight, opacity) =>
       L.polyline(latlngs, {color, weight, opacity, interactive: false}).addTo(trailLayer);
     const ll = (p) => [p[0], p[1]];

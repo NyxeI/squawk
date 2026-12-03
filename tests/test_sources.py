@@ -348,3 +348,19 @@ def test_mock_routes():
     assert m.fetch("DLH400") == r  # deterministic
     assert m.fetch("DINNA") is None
     assert sum(m.fetch(f"DLH{i}") is None for i in range(1, 200)) in range(10, 60)
+
+
+def test_readsb_trace_merge_recent():
+    from squawk.sources.adsbx_v2 import merge_readsb_traces
+    full = {"timestamp": 1000.0, "trace": [[0, 1.0, 1.0, 3000, 0, 0, 2], [10, 2.0, 2.0, 4000]]}
+    # recent overlaps full at t=1010, then adds two newer rows
+    recent = {"timestamp": 1005.0, "trace": [[5, 2.0, 2.0, 4000], [15, 3.0, 3.0, 5000],
+                                             ["25", 4.0, 4.0, 6000]]}
+    merged = merge_readsb_traces(full, recent)
+    assert [r[0] for r in merged["trace"]] == [1000.0, 1010.0, 1020.0, 1030.0]
+    assert parse_readsb_trace(merged)[-1] == [1030.0, 4.0, 4.0, 6000]
+    # a new leg inside recent drops everything before it
+    recent["trace"][1] = [15, 3.0, 3.0, 5000, 0, 0, 2]
+    assert [p[0] for p in parse_readsb_trace(merge_readsb_traces(full, recent))] == [1020.0, 1030.0]
+    # a failed recent request leaves the full trace as it was
+    assert parse_readsb_trace(merge_readsb_traces(full, None)) == parse_readsb_trace(full)

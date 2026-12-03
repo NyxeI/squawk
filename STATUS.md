@@ -167,6 +167,10 @@ Released in v0.4.0.
   - History: `/1/trace/full/{hex}` returns about 25 h of readsb trace (gzip). Rows are
     `[secs_after_timestamp, lat, lon, alt|"ground", gs, track, flags, vrate, …]`; flags bit 1 =
     stale, bit 2 = new leg. Squawk keeps only the last leg.
+  - `/1/trace/full` is rewritten only every ~15 min (last point 912 s old on 2026-12-03), so
+    the history ended well before the session trail and a straight line joined them.
+    `/1/trace/recent/{hex}` (same format, last ~18 min, newest point seconds old) is now
+    fetched too and appended after the last full row: **2 metered requests per selection**.
   - **One of its servers, 185.233.105.52, accepts connections and never answers.** That shows
     up as occasional 10 s timeouts followed by a retry.
 - **adsb.fi:** responds with the legacy `aircraft` key (not `ac`), sends no rate-limit headers,
@@ -224,7 +228,9 @@ Released in v0.4.0.
 - While the adsb.lol quota is used up, history is unavailable for the adsb.fi and
   airplanes.live sources too, because their history comes from adsb.lol.
 - History on anonymous OpenSky can take up to 10 s (one request per 10 s).
-- Gaps in the trail are not marked (a straight line joins them). The history polyline is
+- Gaps in the trail are not marked (a straight line joins them); real coverage gaps (no
+  receivers, no satellite data as on FR24) still look like that. The drawn trail is smoothed
+  (2 Chaikin passes, segments over 5 km left straight); the stored points stay raw. The history polyline is
   thinned to at most 4,000 points. A missing altitude in a history trace is drawn as
   "ground" (readsb uses it for ground; OpenSky for unknown).
 

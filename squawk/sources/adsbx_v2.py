@@ -8,7 +8,7 @@ from dataclasses import dataclass
 from urllib.parse import quote
 
 from squawk.sources.base import (EMERGENCY_SQUAWKS, MAX_RADIUS_NM, Quota, RateLimiter,
-                                   Source, clean_str, http_request)
+                                   Source, SourceError, clean_str, http_request)
 
 
 def _num(v, cast=float):
@@ -143,10 +143,27 @@ def parse_readsb_trace(data) -> list[list]:
     return out
 
 
-class ADSBLolTrace:
-    """Flight history from adsb.lol (/1/trace/full). Each call costs one metered request."""
+def merge_readsb_traces(full, recent):
+    """Append the rows of a recent trace that are newer than the full trace's last row.
+    Offsets become absolute times, so the result has timestamp 0."""
+    def rows(d):
+        if not isinstance(d, dict) or not isinstance(d.get("trace"), list):
+            return []
+        t0 = _num(d.get("timestamp"))
+        if t0 is None:
+            return []
+        return [[t0 + off, *r[1:]] for r in d["trace"]
+                if isinstance(r, list) and len(r) >= 4 and (off := _num(r[0])) is not None]
+    out = rows(full)
+    last = out[-1][0] if out else float("-inf")
+    out += [r for r in rows(recent) if r[0] > last]
+    return {"timestamp": 0, "trace": out}
 
-    URL = "https://api.adsb.lol/1/trace/full/{hex}"
+
+class ADSBLolTrace:
+    """Flight history from adsb.lol (/1/trace/full + /recent). Each fetch costs two metered requests."""
+
+    URL = "https://api.adsb.lol/1/trace/{kind}/{hex}"
 
     def __init__(self, api_key: str = "", limiter: RateLimiter | None = None,
                  quota: Quota | None = None):
@@ -158,9 +175,15 @@ class ADSBLolTrace:
         if not HEX_ONLY.match(hex_):
             return []  # non-ICAO (~) addresses have no trace
         headers = {"x-api-key": self.api_key} if self.api_key else {}
-        data = http_request("GET", self.URL.format(hex=hex_), "adsb.lol history", self.limiter,
-                            self.quota, headers=headers)
-        return parse_readsb_trace(data)
+        get = lambda kind: http_request("GET", self.URL.format(kind=kind, hex=hex_),  # noqa: E731
+                                        "adsb.lol history", self.limiter, self.quota, headers=headers)
+        full = get("full")
+        # readsb rewrites trace_full only every ~15 min; trace_recent covers the last ~20 min
+        try:
+            recent = get("recent")
+        except SourceError:
+            recent = None
+        return parse_readsb_trace(merge_readsb_traces(full, recent))
 
 
 HEX_ONLY = re.compile(r"^[0-9a-f]{6}$")
