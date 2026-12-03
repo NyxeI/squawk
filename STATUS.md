@@ -228,6 +228,8 @@ Released in v0.4.0.
 - While the adsb.lol quota is used up, history is unavailable for the adsb.fi and
   airplanes.live sources too, because their history comes from adsb.lol.
 - History on anonymous OpenSky can take up to 10 s (one request per 10 s).
+- adsb.lol history takes two requests (full + recent), about 1 s more per selection. When
+  its unresponsive server is hit, "loading…" can last ~20 s (timeout + retry, twice).
 - Gaps in the trail are not marked (a straight line joins them); real coverage gaps (no
   receivers, no satellite data as on FR24) still look like that. The drawn trail is smoothed
   (2 Chaikin passes, segments over 5 km left straight); the stored points stay raw. The history polyline is

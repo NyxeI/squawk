@@ -364,3 +364,25 @@ def test_readsb_trace_merge_recent():
     assert [p[0] for p in parse_readsb_trace(merge_readsb_traces(full, recent))] == [1020.0, 1030.0]
     # a failed recent request leaves the full trace as it was
     assert parse_readsb_trace(merge_readsb_traces(full, None)) == parse_readsb_trace(full)
+
+
+def test_adsblol_trace_fetches_recent_and_survives_its_failure(monkeypatch):
+    from squawk.sources import adsbx_v2
+    full = {"timestamp": 1000.0, "trace": [[0, 1.0, 1.0, 3000], [10, 2.0, 2.0, 4000]]}
+    recent = {"timestamp": 1000.0, "trace": [[10, 2.0, 2.0, 4000], [20, 3.0, 3.0, 5000]]}
+    urls, recent_fails = [], [False]
+
+    def fake(method, url, *a, **kw):
+        urls.append(url)
+        if url.endswith("/full/abc123"):
+            return full
+        if recent_fails[0]:
+            raise SourceError("adsb.lol history: rate limited (HTTP 429)")
+        return recent
+    monkeypatch.setattr(adsbx_v2, "http_request", fake)
+    tr = adsbx_v2.ADSBLolTrace(limiter=RateLimiter(0))
+    assert [p[0] for p in tr.fetch("abc123")] == [1000.0, 1010.0, 1020.0]
+    assert urls == ["https://api.adsb.lol/1/trace/full/abc123",
+                    "https://api.adsb.lol/1/trace/recent/abc123"]
+    recent_fails[0] = True
+    assert [p[0] for p in tr.fetch("abc123")] == [1000.0, 1010.0]
