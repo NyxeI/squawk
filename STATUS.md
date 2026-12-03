@@ -1,8 +1,8 @@
 # Squawk — project status
 
 Last updated: **2026-12-03**, second session. Version 0.1.0, branch `main`, public remote
-https://github.com/NyxeI/squawk (pushed 2026-12-03 at `ccb53ae`; the route feature below is
-not committed or pushed yet unless git says otherwise).
+https://github.com/NyxeI/squawk. Everything below is committed and pushed and released as
+**v0.1** (GitHub release, tag `v0.1`).
 
 ## Where things stand
 
@@ -97,12 +97,10 @@ started. The user has run the app and said it "looks good already".
 ## Open items
 
 **Need the user:**
-1. Review, commit and push the route feature. (Done already: the remote exists and `REPO_URL`
-   points at the GitHub repo.) Commits stay `Nyxel <>` (empty email), so GitHub doesn't link them.
-2. Optional: get an adsb.lol API key (adhoc form or feeder), or email airplanes.live.
-3. Optional cleanup: delete the old folders `~/.config/SkyTrack`, `~/.cache/SkyTrack` and
+1. Optional: get an adsb.lol API key (adhoc form or feeder), or email airplanes.live.
+2. Optional cleanup: delete the old folders `~/.config/SkyTrack`, `~/.cache/SkyTrack` and
    `~/.local/share/SkyTrack`. Settings are copied to the new location on first start.
-4. Restart the app. A window running pre-fix code (adsb.lol every 5 s) was still open at the
+3. Restart the app. A window running pre-fix code (adsb.lol every 5 s) was still open at the
    end of the session and used up the shared adsb.lol quota.
 
 **Not verified yet:**
