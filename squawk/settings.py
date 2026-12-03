@@ -1,10 +1,12 @@
 # SPDX-License-Identifier: GPL-3.0-only
-"""Persistent settings in ~/.config/Squawk/Squawk.ini (QSettings, INI format)."""
+"""Persistent settings (QSettings, INI format): ~/.config/Squawk/Squawk.ini on Linux,
+%APPDATA%\\Squawk\\Squawk.ini on Windows."""
 from __future__ import annotations
 
 import logging
 import os
 import shutil
+import sys
 from pathlib import Path
 
 from PySide6.QtCore import QSettings
@@ -15,6 +17,15 @@ DEFAULT_VIEW = (50.0379, 8.5622, 8)  # Frankfurt
 KEYRING_SERVICE = "Squawk"
 SECRET_KEYS = ("opensky/client_secret", "adsblol/api_key")
 log = logging.getLogger(__name__)
+
+
+def profile_dir() -> Path | None:
+    """SQUAWK_PROFILE_DIR=DIR keeps settings (DIR/config), the web profile (DIR/data) and the
+    tile cache (DIR/cache) below DIR, for tests and throwaway runs. It works the same on Linux
+    and Windows; XDG_CONFIG_HOME etc. only move them on Linux (Windows takes AppData from the
+    shell's known folders, not from the environment)."""
+    d = os.environ.get("SQUAWK_PROFILE_DIR")
+    return Path(d).resolve() if d else None
 
 
 def _system_keyring():
@@ -45,6 +56,8 @@ class Settings:
 
     @staticmethod
     def _open() -> QSettings:
+        if (d := profile_dir()) is not None:
+            QSettings.setPath(QSettings.IniFormat, QSettings.UserScope, str(d / "config"))
         q = QSettings(QSettings.IniFormat, QSettings.UserScope, "Squawk", "Squawk")
         new = Path(q.fileName())
         # The app was called "SkyTrack" until 2026-12-02: take over its settings once.
@@ -62,6 +75,14 @@ class Settings:
         """Keep the file private (it may hold the OpenSky client secret). Creating it 0600
         up front matters because QSettings also writes on its own; it keeps the mode."""
         path = Path(self.q.fileName())
+        if sys.platform == "win32":
+            # Windows: chmod only toggles the read-only bit. %APPDATA% is already limited to
+            # the user by its ACLs, so only make sure the folder exists.
+            try:
+                path.parent.mkdir(parents=True, exist_ok=True)
+            except OSError:
+                pass
+            return
         try:
             path.parent.mkdir(parents=True, exist_ok=True)
             path.parent.chmod(0o700)
@@ -112,6 +133,42 @@ class Settings:
         self.q.setValue("view/lat", float(lat))
         self.q.setValue("view/lon", float(lon))
         self.q.setValue("view/zoom", int(zoom))
+
+    # ------------------------------------------------------------ display
+    STYLES = ("map", "radar")
+    RADAR_BACKGROUNDS = ("dark", "black")
+
+    @property
+    def style(self) -> str:
+        v = self._get("display/style", "map", str)
+        return v if v in self.STYLES else "map"
+
+    @style.setter
+    def style(self, v: str):
+        self.q.setValue("display/style", v if v in self.STYLES else "map")
+
+    @property
+    def radar_background(self) -> str:
+        v = self._get("display/radar_background", "dark", str)
+        return v if v in self.RADAR_BACKGROUNDS else "dark"
+
+    @radar_background.setter
+    def radar_background(self, v: str):
+        self.q.setValue("display/radar_background", v if v in self.RADAR_BACKGROUNDS else "dark")
+
+    @property
+    def range_rings(self) -> bool:
+        return self.q.value("display/range_rings", True, bool)
+
+    @range_rings.setter
+    def range_rings(self, v: bool):
+        self.q.setValue("display/range_rings", bool(v))
+
+    @property
+    def display(self) -> dict:
+        """What the page needs: passed to App.init / App.setStyle."""
+        return {"style": self.style, "background": self.radar_background,
+                "rings": self.range_rings}
 
     # Reserved for Phase 2 (unit toggle, themes); stored so the format stays stable.
     @property

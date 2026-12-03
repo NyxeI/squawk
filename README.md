@@ -1,6 +1,6 @@
 # Squawk
 
-A native Linux desktop app that shows live aircraft on a map. It uses only free, community
+A desktop app for Linux and Windows that shows live aircraft on a map. It uses only free, community
 ADS-B data and needs no API keys.
 
 - Live map. Aircraft icons are rotated to their track and colored by altitude
@@ -15,11 +15,23 @@ ADS-B data and needs no API keys.
   position is marked *ROUTE UNCONFIRMED*.
 - Search by callsign, registration or ICAO hex (`Ctrl+F`, then Enter).
 - Emergency squawks (7500/7600/7700) are shown in red with a pulse.
+- **Radar view** (`Ctrl+R` or the toolbar button): an air-traffic-control look. Aircraft are
+  radar targets with a leader line (where they will be in one minute), history dots and a
+  data block (callsign; altitude in hundreds of feet, climb/descent arrow, ground speed).
+  Range rings are centred on the nearest real area control centre (e.g. Langen ACC, Zurich
+  ACC, New York Center; Europe and North America, positions approximate to the town) and
+  switch as you pan; beyond 800 nm from any centre there are none. In Settings you can choose a dimmed dark map or a
+  black scope with only coastlines and borders (no map tiles are downloaded then), and turn
+  the rings off. Everything else (panning, search, details, routes) works the same.
 - Source selector, refresh interval, and the last map view are remembered between launches.
 
 ## Install
 
-Requirements: Python 3.10+, and an X11 or Wayland desktop.
+Requirements: Python 3.10+. Both installers work per user and need no root/admin rights.
+
+### Linux
+
+Needs an X11 or Wayland desktop.
 
 ```sh
 ./install.sh            # installs to ~/.local, adds a menu entry
@@ -31,7 +43,40 @@ provides PySide6 with QtWebEngine (on Arch: `pacman -S pyside6 qt6-webengine`), 
 reuses it. Otherwise PySide6 is installed from PyPI. The launcher goes to
 `~/.local/bin/squawk`.
 
+### Windows
+
+Needs Windows 10 or 11 and Python from [python.org](https://www.python.org/downloads/windows/)
+(with the `py` launcher). In PowerShell, from the source folder:
+
+```powershell
+powershell -ExecutionPolicy Bypass -File install.ps1              # adds a Start menu entry
+powershell -ExecutionPolicy Bypass -File install.ps1 -Uninstall
+```
+
+`install.ps1` creates a virtualenv in `%LOCALAPPDATA%\Squawk\venv` and installs PySide6 from
+PyPI (about 600 MB; Windows has no system Qt to reuse). The Start menu entry runs without a
+console window; `%LOCALAPPDATA%\Squawk\squawk.cmd` starts it with log output.
+
+### Platform differences
+
+Everything else (sources, map, radar view, proxy, privacy settings) is the same on both.
+
+| | Linux | Windows |
+|---|---|---|
+| Installer | `install.sh` | `install.ps1` |
+| Python packages | system PySide6 reused if present, else PyPI | always PyPI |
+| Menu entry | `.desktop` file + SVG icon | Start menu shortcut + `.ico` |
+| Settings file | `~/.config/Squawk/Squawk.ini` | `%APPDATA%\Squawk\Squawk.ini` |
+| Settings file protection | mode `0600` (folder `0700`) | per-user folder permissions of `%APPDATA%` |
+| Web profile | `~/.local/share/Squawk/Squawk` | `%APPDATA%\Squawk\Squawk` |
+| Tile cache | `~/.cache/Squawk/Squawk` | `%LOCALAPPDATA%\Squawk\Squawk` |
+| Secrets with `keyring` | Secret Service (KWallet, GNOME Keyring) | Windows Credential Manager |
+| Uninstall keeps | `~/.config/Squawk/` | `%APPDATA%\Squawk\Squawk.ini` |
+| Throwaway profile | `SQUAWK_PROFILE_DIR=DIR` (or `XDG_*`) | `SQUAWK_PROFILE_DIR=DIR` only |
+
 ### Running from the source tree
+
+Linux and Windows alike (Windows: `pip install -r requirements.txt` first):
 
 ```sh
 python -m squawk           # live data (default source: adsb.fi)
@@ -47,7 +92,12 @@ network outage from 20 s to 60 s after launch).
 On some GPUs and drivers the QtWebEngine view stays blank. Disable GPU acceleration:
 
 ```sh
-QTWEBENGINE_CHROMIUM_FLAGS="--disable-gpu" squawk
+QTWEBENGINE_CHROMIUM_FLAGS="--disable-gpu" squawk          # Linux
+```
+
+```bat
+set QTWEBENGINE_CHROMIUM_FLAGS=--disable-gpu                # Windows (cmd), then
+%LOCALAPPDATA%\Squawk\squawk.cmd
 ```
 
 ## Data sources
@@ -57,7 +107,7 @@ QTWEBENGINE_CHROMIUM_FLAGS="--disable-gpu" squawk
 | **adsb.fi** (default) | Free open-data API, 1 request/s, no daily cap. Non-commercial use. |
 | **adsb.lol** | Without a key: **500 requests/day per IP**. Squawk reads the remaining quota from the server and slows the refresh so the quota lasts until it resets; the status bar shows the quota and the slower interval. A free API key (enter it under *Settings…*) raises the limit to 1,000/day, or 7,200/day if you feed data to adsb.lol. See https://www.adsb.lol/docs/. |
 | **airplanes.live** | Non-commercial, **1 request/s**. In December 2026 the API answered unregistered clients with HTTP 403 and asked projects to contact them first. |
-| **OpenSky Network** | Anonymous: 400 credits/day, 10 s resolution, minimum interval 30 s. For 4,000 credits/day, create an API client on opensky-network.org and enter its client ID and secret under *Settings…*. They are stored in plain text in `~/.config/Squawk/Squawk.ini`, which only you can read. |
+| **OpenSky Network** | Anonymous: 400 credits/day, 10 s resolution, minimum interval 30 s. For 4,000 credits/day, create an API client on opensky-network.org and enter its client ID and secret under *Settings…*. Without `keyring` they are stored in plain text in the settings file (see *Platform differences*), which only you can read. |
 
 **Flight history:** for adsb.fi, adsb.lol and airplanes.live, the path comes from adsb.lol's
 trace API, the only public one of the three. Each selected aircraft costs one request from
@@ -81,6 +131,10 @@ When you zoom out beyond 250 nm, only a 250 nm circle around the map center is q
 
 Map tiles © [OpenStreetMap](https://www.openstreetmap.org/copyright) contributors.
 Leaflet © Vladimir Agafonkin (BSD-2-Clause, see `web/leaflet/LICENSE`).
+Coastlines and borders of the black radar scope: Made with [Natural Earth](https://www.naturalearthdata.com/)
+(1:50m, public domain), converted by `tools/make_coast.py` into `web/data/coast.js`.
+JetBrains Mono © The JetBrains Mono Project Authors, SIL Open Font License 1.1
+(`web/fonts/OFL.txt`), bundled for the details panel and radar labels.
 Flight routes via [adsbdb](https://github.com/mrjackwills/adsbdb). The route data is the work
 of David Taylor, Edinburgh and Jim Mason, Glasgow, and may not be copied, published, or
 incorporated into other databases without the explicit permission of David J Taylor,
@@ -93,7 +147,7 @@ What Squawk sends, and to whom:
 | Recipient | When | What |
 |---|---|---|
 | The selected data source (adsb.fi, …) | every refresh | your IP address and a **blurred area**: the query center snaps to a 0.5° grid (~55 km) and the radius to 25 nm steps, so the server learns roughly which region you look at, not where you zoomed in |
-| OpenStreetMap tile servers | when you pan or zoom | your IP address and the map tiles you view (tiles are cached on disk) |
+| OpenStreetMap tile servers | when you pan or zoom (not in the black radar scope) | your IP address and the map tiles you view (tiles are cached on disk) |
 | adsb.lol / OpenSky | when you click an aircraft | which aircraft you selected (for its flight history) |
 | adsbdb.com | when you click an airliner | its callsign (for the route) |
 
@@ -104,9 +158,10 @@ What Squawk sends, and to whom:
   rather than connecting directly. SOCKS needs PySocks (Arch: `python-pysocks`). A system-wide
   VPN works too and needs no setting.
 - **Secrets** (adsb.lol key, OpenSky client secret) are stored in your system keyring
-  (KWallet, GNOME Keyring, any Secret Service) if `keyring` is installed (Arch:
-  `python-keyring`); existing plain-text secrets are moved there on the next start. Otherwise
-  they stay in `~/.config/Squawk/Squawk.ini`, readable only by you.
+  if `keyring` is installed (Linux: KWallet, GNOME Keyring or any Secret Service, Arch package
+  `python-keyring`; Windows: Credential Manager, included by `install.ps1`); existing
+  plain-text secrets are moved there on the next start. Otherwise they stay in the settings
+  file (see *Platform differences*), readable only by you.
 - *Remember the map position* can be switched off in Settings.
 
 Hardening:
@@ -132,7 +187,8 @@ The smoke test starts the app with `QT_QPA_PLATFORM=offscreen --mock`, waits 5 s
 screenshot, and fails on any JavaScript console error.
 
 `tools/ui_checks.py` drives the real app offscreen for longer end-to-end checks: clicking,
-search and Esc (`interaction`), a simulated outage (`outage`), 2,000 aircraft (`perf`), attacks
+search and Esc (`interaction`), the radar look (`radar`), a simulated outage (`outage`),
+2,000 aircraft (`perf`, and `perf-radar` with `RADAR_BG=dark|black`), attacks
 on the page such as hostile API text, file access and navigation (`security`), and a real
 source (`live adsb.lol`). The usage is in the file header.
 

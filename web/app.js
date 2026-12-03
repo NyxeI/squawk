@@ -10,9 +10,15 @@ const App = (() => {
   const TRAIL_MAX = 500;
   const NM = 1852;
 
-  let map = null, bridge = null, layer = null, trailLine = null, routeLayer = null;
+  const LEAD_MIN = 1;       // radar leader line: distance flown in this many minutes
+  const LEAD_MAX_PX = 260;
+  const DOTS = 5;           // radar history dots per aircraft
+
+  let map = null, bridge = null, layer = null, trailLine = null, routeLayer = null, tiles = null;
   let selected = null, lastSuccess = 0, debounce = null;
+  let disp = {style: "map", background: "dark", rings: true};  // look, set by Python
   const store = new Map();  // hex -> {d, marker, rot, el, shape, color, trail, lastSeen}
+  const isRadar = () => disp.style === "radar";
 
   // ------------------------------------------------------------ helpers
   const $ = (id) => document.getElementById(id);
@@ -20,6 +26,7 @@ const App = (() => {
   const esc = (s) => String(s).replace(/[&<>"']/g, (c) => ({"&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;"}[c]));
 
   function shapeFor(d) {
+    if (isRadar()) return "radar";
     const c = d.category || "";
     if (c === "C1" || c === "C2") return "ground";
     if (c === "A7") return "heli";
@@ -27,7 +34,7 @@ const App = (() => {
     if (c === "A1" || c === "A2" || c === "B1" || c === "B4") return "light";
     return "jet";
   }
-  const SIZES = {heavy: 30, jet: 24, light: 21, heli: 24, ground: 12};
+  const SIZES = {heavy: 30, jet: 24, light: 21, heli: 24, ground: 12, radar: 14};
 
   // Continuous altitude scale: orange (0 ft) -> yellow -> green -> blue -> purple (40k+)
   const STOPS = [[0, [255, 130, 0]], [4000, [230, 200, 0]], [10000, [40, 180, 70]],
@@ -55,10 +62,12 @@ const App = (() => {
     map = L.map("map", {zoomControl: true, worldCopyJump: true, minZoom: 2, maxZoom: 18,
                         preferCanvas: true})
       .setView(cfg.center, cfg.zoom);
-    L.tileLayer("https://tile.openstreetmap.org/{z}/{x}/{y}.png", {
+    tiles = L.tileLayer("https://tile.openstreetmap.org/{z}/{x}/{y}.png", {
       maxZoom: 19,
       attribution: '&copy; <a href="https://www.openstreetmap.org/copyright">OpenStreetMap</a> contributors',
-    }).addTo(map);
+    });
+    Object.assign(disp, cfg.display || {});
+    if (!blackScope()) tiles.addTo(map);
     map.attributionControl.setPrefix(`Squawk ${esc(cfg.version)} · Leaflet`);
     layer = L.layerGroup().addTo(map);
     trailLine = L.polyline([], {color: "#d6336c", weight: 2.5, opacity: .85, interactive: false}).addTo(map);
@@ -72,6 +81,8 @@ const App = (() => {
     };
     map.on("zoomend", zoomClass);
     zoomClass();
+    Scope.init();
+    map.on("zoomend", () => { if (isRadar()) for (const e of store.values()) render(e); });
     map.on("click", () => deselect());
     document.addEventListener("keydown", (e) => { if (e.key === "Escape") deselect(); });
     $("panel-close").addEventListener("click", () => deselect());
@@ -81,6 +92,7 @@ const App = (() => {
       $("panel-toggle").textContent = p.classList.contains("collapsed") ? "‹" : "›";
     });
     setInterval(tick, 1000);
+    setStyle({});
     sendView();
   }
 
@@ -101,6 +113,10 @@ const App = (() => {
   // ------------------------------------------------------------ data updates
   function makeIcon(shape) {
     const s = SIZES[shape];
+    if (shape === "radar")  // target + leader line (rotated) + data block (filled by render)
+      return L.divIcon({className: "ac rt", iconSize: [s, s],
+                        html: '<div class="rot"><i class="lead"></i></div><div class="tgt"></div>' +
+                              '<div class="db"><div></div><div></div></div>'});
     return L.divIcon({className: "ac", iconSize: [s, s],
                       html: `<div class="rot"><svg><use href="#s-${shape}"/></svg></div>`});
   }
@@ -108,8 +124,36 @@ const App = (() => {
   function refreshRefs(e) {
     e.el = e.marker.getElement();
     e.rot = e.el.firstChild;
-    e.svg = e.rot.firstChild;
-    e.color = e.rotation = null;
+    e.svg = e.rot.firstChild;  // the leader line in radar icons
+    const db = e.el.querySelector(".db");
+    e.db = db ? [db.firstChild, db.lastChild] : null;
+    e.color = e.rotation = e.emerg = e.leadPx = e.dbText = e.gnd = null;
+  }
+
+  // ATC-style data block, line 2: altitude in hundreds of feet, trend arrow, ground speed.
+  function dataBlock(d) {
+    const alt = d.on_ground ? "GND" : d.alt_ft == null ? "---" :
+      String(Math.max(0, Math.round(d.alt_ft / 100))).padStart(3, "0");
+    const v = d.vrate_fpm == null ? "" : d.vrate_fpm > 300 ? "↑" : d.vrate_fpm < -300 ? "↓" : "";
+    const gs = d.gs_kt == null ? "" : " " + Math.round(d.gs_kt);
+    return [label(d), alt + v + gs];
+  }
+
+  // Leader length: distance flown in LEAD_MIN minutes, in screen pixels at the aircraft's latitude.
+  function leadPx(d) {
+    if (d.on_ground || d.gs_kt == null || d.track_deg == null) return 0;
+    const pxPerNm = 256 * 2 ** map.getZoom() / 21600 / Math.cos(rad(Math.max(-85, Math.min(85, d.lat))));
+    return Math.round(Math.min(LEAD_MAX_PX, d.gs_kt / 60 * LEAD_MIN * pxPerNm));
+  }
+
+  function renderRadar(e) {
+    const d = e.d;
+    const px = leadPx(d);
+    if (px !== e.leadPx) { e.svg.style.height = `${px}px`; e.leadPx = px; }
+    const gnd = !!d.on_ground;
+    if (gnd !== e.gnd) { e.el.classList.toggle("gnd", gnd); e.gnd = gnd; }
+    const [a, b] = dataBlock(d), key = a + "\n" + b;
+    if (key !== e.dbText) { e.db[0].textContent = a; e.db[1].textContent = b; e.dbText = key; }
   }
 
   function render(e) {
@@ -121,8 +165,11 @@ const App = (() => {
       refreshRefs(e);
       e.el.classList.toggle("sel", selected === d.hex);
     }
-    const color = altColor(d);
-    if (color !== e.color) { e.svg.style.color = color; e.color = color; }
+    if (e.shape === "radar") renderRadar(e);
+    else {
+      const color = altColor(d);
+      if (color !== e.color) { e.svg.style.color = color; e.color = color; }
+    }
     const rot = Math.round(d.track_deg ?? 0);
     if (rot !== e.rotation) { e.rot.style.transform = `rotate(${rot}deg)`; e.rotation = rot; }
     if (d.emergency !== e.emerg) {
@@ -174,6 +221,7 @@ const App = (() => {
       }
     }
     if (selected && store.has(selected)) { drawTrail(); showDetails(); }
+    Scope.redraw();
     if (bridge) bridge.stats(store.size);
   }
 
@@ -303,13 +351,13 @@ const App = (() => {
     const e = store.get(selected);
     if (!e || !e.route || e.route.state !== "ok") return;
     const stops = routeStops(e.route.route);
-    const color = e.route.plausible ? "#3b5bdb" : "#c77c02";
+    const color = e.route.plausible ? (isRadar() ? "#4dd0e1" : "#3b5bdb") : (isRadar() ? "#ffb02e" : "#c77c02");
     for (let i = 0; i < stops.length - 1; i++) {
       L.polyline(greatCircle(stops[i], stops[i + 1]), {color, weight: 2, opacity: .7,
                  dashArray: "6 6", interactive: false}).addTo(routeLayer);
     }
     for (const a of stops) {
-      L.circleMarker([a.lat, a.lon], {radius: 5, color, weight: 2, fillColor: "#fff", fillOpacity: 1})
+      L.circleMarker([a.lat, a.lon], {radius: 5, color, weight: 2, fillColor: isRadar() ? "#000" : "#fff", fillOpacity: 1})
         .bindTooltip(esc(apCode(a)), {permanent: true, direction: "top", offset: [0, -6],
                                       className: "airport-label"})
         .addTo(routeLayer);
@@ -440,8 +488,266 @@ const App = (() => {
   }
 
   function stats() {
-    return {count: store.size, selected, markers: layer ? layer.getLayers().length : 0};
+    return {count: store.size, selected, markers: layer ? layer.getLayers().length : 0,
+            style: disp.style};
   }
+
+  // ------------------------------------------------------------ look: map / radar scope
+  const blackScope = () => isRadar() && disp.background === "black";
+  const COAST_CREDIT = 'Coastlines: <a href="https://www.naturalearthdata.com/">Natural Earth</a>';
+
+  function setStyle(cfg) {
+    Object.assign(disp, cfg || {});
+    const radar = isRadar(), black = blackScope(), cl = document.body.classList;
+    cl.toggle("radar", radar);
+    cl.toggle("bg-black", black);
+    cl.toggle("bg-dark", radar && !black);
+    if (!map) return;
+    // Black scope: no tile layer at all, so no tile requests either.
+    if (black && map.hasLayer(tiles)) map.removeLayer(tiles);
+    if (!black && !map.hasLayer(tiles)) tiles.addTo(map);
+    map.attributionControl.removeAttribution(COAST_CREDIT);
+    if (black) { map.attributionControl.addAttribution(COAST_CREDIT); Scope.loadCoast(); }
+    for (const e of store.values()) {
+      render(e);
+      e.el.classList.toggle("stale", Date.now() - e.lastSeen > STALE_AFTER_MS);
+    }
+    trailLine.setStyle({color: radar ? "#9dffb4" : "#d6336c", opacity: radar ? .7 : .85});
+    if (selected) drawRoute();
+    Scope.redraw();
+  }
+
+  // One canvas below the trail/route lines: radar history dots, range rings, coastlines.
+  // Like Leaflet's own renderers it is drawn with a margin around the view and moves with the
+  // map while dragging; it is redrawn (coalesced per frame) when a move ends or data arrives.
+  // Redrawing on every pan frame cost ~50 ms per frame with 2,000 aircraft (software GL).
+  const Scope = (() => {
+    const PAD = 0.15;  // margin around the view, as a fraction of its size
+    let canvas = null, ctx = null, queued = false, coast = null, loading = false, lastMs = 0;
+
+    function init() {
+      const pane = map.createPane("scope");
+      pane.style.zIndex = 350;  // above tiles (200), below overlays (400) and markers (600)
+      pane.style.pointerEvents = "none";
+      canvas = L.DomUtil.create("canvas", "leaflet-zoom-hide", pane);
+      ctx = canvas.getContext("2d");
+      map.on("moveend zoomend resize viewreset", redraw);
+      if (document.fonts) document.fonts.ready.then(redraw);  // canvas labels use the web font
+    }
+
+    function loadCoast() {
+      if (coast || loading) return;
+      if (window.SQUAWK_COAST) return prepCoast();
+      loading = true;
+      const s = document.createElement("script");
+      s.src = "data/coast.js";
+      s.onload = () => { loading = false; prepCoast(); redraw(); };
+      s.onerror = () => { loading = false; };
+      document.head.appendChild(s);
+    }
+
+    function prepCoast() {
+      const c = window.SQUAWK_COAST;
+      const prep = (lines) => lines.map((pts) => {
+        let w = 180, e = -180, s = 90, n = -90;
+        for (let i = 0; i < pts.length; i += 2) {
+          w = Math.min(w, pts[i]); e = Math.max(e, pts[i]);
+          s = Math.min(s, pts[i + 1]); n = Math.max(n, pts[i + 1]);
+        }
+        return {pts, w, e, s, n};
+      });
+      coast = {coast: prep(c.coast), borders: prep(c.borders)};
+    }
+
+    function redraw() {
+      if (!canvas || queued) return;
+      queued = true;
+      requestAnimationFrame(() => { queued = false; const t = performance.now(); draw(); lastMs = performance.now() - t; });
+    }
+
+    function draw() {
+      const view = map.getSize(), pad = view.multiplyBy(PAD).round();
+      const size = view.add(pad.multiplyBy(2)), dpr = window.devicePixelRatio || 1;
+      if (canvas.width !== size.x * dpr || canvas.height !== size.y * dpr) {
+        canvas.width = size.x * dpr; canvas.height = size.y * dpr;
+        canvas.style.width = `${size.x}px`; canvas.style.height = `${size.y}px`;
+      }
+      L.DomUtil.setPosition(canvas, map.containerPointToLayerPoint(pad.multiplyBy(-1)));
+      ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
+      ctx.clearRect(0, 0, size.x, size.y);
+      if (!isRadar()) return;
+      const z = map.getZoom(), world = 256 * 2 ** z, origin = map.getPixelBounds().min.subtract(pad);
+      const b = L.latLngBounds(map.containerPointToLatLng(pad.multiplyBy(-1)),
+                               map.containerPointToLatLng(view.add(pad))), cLon = map.getCenter().lng;
+      const px = (lon) => world * (lon + 180) / 360 - origin.x;
+      const py = (lat) => {
+        const s = Math.sin(rad(Math.max(-85.05, Math.min(85.05, lat))));
+        return world * (0.5 - Math.log((1 + s) / (1 - s)) / (4 * Math.PI)) - origin.y;
+      };
+      if (coast && blackScope()) drawCoast(b, px, py);
+      if (disp.rings) drawRings(view, pad, z, px, py, b);
+      else centre = null;
+      drawDots(px, py, cLon);
+    }
+
+    function drawCoast(b, px, py) {
+      const W = b.getWest(), E = b.getEast(), S = b.getSouth(), N = b.getNorth();
+      const pass = (lines, style, width) => {
+        ctx.strokeStyle = style; ctx.lineWidth = width;
+        ctx.beginPath();
+        for (const l of lines) {
+          if (l.n < S || l.s > N) continue;
+          for (const k of [-360, 0, 360]) {  // world copies next to the date line
+            if (l.e + k < W || l.w + k > E) continue;
+            const p = l.pts;
+            ctx.moveTo(px(p[0] + k), py(p[1]));
+            for (let i = 2; i < p.length; i += 2) ctx.lineTo(px(p[i] + k), py(p[i + 1]));
+          }
+        }
+        ctx.stroke();
+      };
+      pass(coast.borders, "rgba(120, 150, 130, .35)", 1);
+      pass(coast.coast, "rgba(140, 190, 160, .55)", 1.1);
+    }
+
+    // Range rings around the nearest area control centre (web/data/acc.js): true distance
+    // circles, 30° bearing lines, bearing labels where the lines leave the view.
+    const ACC_MAX_NM = 800;  // farther than this from the view centre: no rings
+    let centre = null;       // {name, lat, lon, nm} of the last draw, for tests and the legend
+
+    function destination(lat, lon, brg, nm) {
+      const d = nm / 3440.065, p1 = rad(lat), t = rad(brg);
+      const p2 = Math.asin(Math.sin(p1) * Math.cos(d) + Math.cos(p1) * Math.sin(d) * Math.cos(t));
+      const l2 = rad(lon) + Math.atan2(Math.sin(t) * Math.sin(d) * Math.cos(p1),
+                                       Math.cos(d) - Math.sin(p1) * Math.sin(p2));
+      return [deg(p2), deg(l2)];
+    }
+
+    function bearing(a, b) {
+      const p1 = rad(a.lat), p2 = rad(b.lat), dl = rad(b.lon - a.lon);
+      return (deg(Math.atan2(Math.sin(dl) * Math.cos(p2),
+                             Math.cos(p1) * Math.sin(p2) - Math.sin(p1) * Math.cos(p2) * Math.cos(dl))) + 360) % 360;
+    }
+
+    function nearestAcc(c) {
+      let best = null;
+      for (const [name, lat, lon] of window.SQUAWK_ACC || []) {
+        const nm = distNm(c, {lat, lon});
+        if (!best || nm < best.nm) best = {name, lat, lon, nm};
+      }
+      return best && best.nm <= ACC_MAX_NM ? best : null;
+    }
+
+    // Where the polyline pts (canvas px) leaves the rectangle r = [x0, y0, x1, y1], or null.
+    function exitPoint(pts, r) {
+      const inside = ([x, y]) => x >= r[0] && x <= r[2] && y >= r[1] && y <= r[3];
+      for (let i = pts.length - 1; i > 0; i--) {
+        const a = pts[i - 1], b = pts[i];
+        if (!inside(a) || inside(b)) continue;
+        let lo = 0, hi = 1;  // bisect the crossing
+        for (let k = 0; k < 20; k++) {
+          const m = (lo + hi) / 2;
+          if (inside([a[0] + (b[0] - a[0]) * m, a[1] + (b[1] - a[1]) * m])) lo = m; else hi = m;
+        }
+        return [a[0] + (b[0] - a[0]) * lo, a[1] + (b[1] - a[1]) * lo];
+      }
+      return null;
+    }
+
+    function drawRings(view, pad, z, px, py, b) {
+      const c = map.getCenter(), cLon = ((c.lng + 540) % 360) - 180;
+      const acc = nearestAcc({lat: c.lat, lon: cLon});
+      centre = acc;
+      ctx.font = "10px 'JetBrains Mono', monospace";
+      ctx.fillStyle = "rgba(120, 220, 150, .6)";
+      const legendY = pad.y + view.y - 8;
+      if (!acc) {
+        ctx.fillText(`no control centre within ${ACC_MAX_NM} nm`, pad.x + 8, legendY);
+        return;
+      }
+      const shift = c.lng - cLon;  // world copy the map currently shows
+      const P = ([lat, lon]) => {
+        let l = lon + shift;
+        while (l - acc.lon - shift > 180) l -= 360;
+        while (acc.lon + shift - l > 180) l += 360;
+        return [px(l), py(lat)];
+      };
+      const pxPerNm = 256 * 2 ** z / 21600 / Math.cos(rad(Math.max(-85, Math.min(85, c.lat))));
+      let step = 1;
+      for (const s of [1, 2, 5, 10, 20, 50, 100, 200, 500]) { step = s; if (s * pxPerNm >= 70) break; }
+      const corners = [b.getNorthWest(), b.getNorthEast(), b.getSouthWest(), b.getSouthEast()];
+      const far = Math.max(...corners.map((k) => distNm(acc, {lat: k.lat, lon: k.lng - shift})));
+      const rings = Math.min(60, Math.ceil(far / step));
+      const maxNm = rings * step;
+      const near = Math.max(0, acc.nm - Math.hypot(view.x, view.y) / pxPerNm);  // nm to the view
+
+      ctx.lineWidth = 1;
+      ctx.strokeStyle = "rgba(120, 220, 150, .22)";
+      ctx.beginPath();
+      for (let n = 1; n <= rings; n++) {
+        if (n * step < near) continue;  // ring entirely outside the view
+        for (let a = 0; a <= 360; a += 4) {
+          const [x, y] = P(destination(acc.lat, acc.lon, a, n * step));
+          a ? ctx.lineTo(x, y) : ctx.moveTo(x, y);
+        }
+      }
+      const spokes = [];
+      for (let a = 0; a < 360; a += 30) {
+        const pts = [];
+        for (let k = 0; k <= 24; k++) pts.push(P(destination(acc.lat, acc.lon, a, Math.max(.5, maxNm * k / 24))));
+        spokes.push([a, pts]);
+        ctx.moveTo(...pts[0]);
+        for (const q of pts.slice(1)) ctx.lineTo(...q);
+      }
+      ctx.stroke();
+
+      // labels: ring distances along the line towards the view centre, bearings at the edge
+      const [ax, ay] = P([acc.lat, acc.lon]);
+      const rect = [pad.x + 16, pad.y + 12, pad.x + view.x - 16, pad.y + view.y - 22];
+      const inView = ax >= rect[0] && ax <= rect[2] && ay >= rect[1] && ay <= rect[3];
+      const lblBrg = inView ? 45 : bearing(acc, {lat: c.lat, lon: cLon});
+      for (let n = 1; n <= rings; n++) {
+        const [x, y] = P(destination(acc.lat, acc.lon, lblBrg, n * step));
+        ctx.fillText(`${n * step}`, x + 3, y - 3);
+      }
+      ctx.textAlign = "center"; ctx.textBaseline = "middle";
+      for (const [a, pts] of spokes) {
+        const q = exitPoint(pts, rect);
+        if (q) ctx.fillText(String(a).padStart(3, "0"), q[0], q[1]);
+      }
+      ctx.textAlign = "start"; ctx.textBaseline = "alphabetic";
+      // the centre itself: a small diamond with its name
+      ctx.strokeStyle = "rgba(150, 240, 175, .9)";
+      ctx.beginPath();
+      ctx.moveTo(ax, ay - 6); ctx.lineTo(ax + 6, ay); ctx.lineTo(ax, ay + 6); ctx.lineTo(ax - 6, ay); ctx.closePath();
+      ctx.stroke();
+      ctx.fillStyle = "rgba(150, 240, 175, .9)";
+      ctx.fillText(acc.name, ax + 9, ay + 4);
+      ctx.fillStyle = "rgba(120, 220, 150, .6)";
+      ctx.fillText(`${acc.name} · rings every ${step} nm · ${Math.round(acc.nm)} nm from view centre`,
+                   pad.x + 8, legendY);
+    }
+
+    function drawDots(px, py, cLon) {
+      const now = Date.now();
+      for (let k = 1; k <= DOTS; k++) {  // one fill per age step: few state changes
+        ctx.fillStyle = `rgba(110, 255, 150, ${(0.75 * (1 - (k - 1) / DOTS)).toFixed(2)})`;
+        ctx.beginPath();
+        for (const e of store.values()) {
+          const t = e.trail, i = t.length - 1 - k;
+          if (i < 0 || now - e.lastSeen > STALE_AFTER_MS) continue;
+          let lon = t[i][1];
+          while (lon - cLon > 180) lon -= 360;
+          while (cLon - lon > 180) lon += 360;
+          ctx.rect(px(lon) - 1.25, py(t[i][0]) - 1.25, 2.5, 2.5);
+        }
+        ctx.fill();
+      }
+    }
+
+    return {init, redraw, loadCoast, loaded: () => !!coast, canvas: () => canvas,
+            lastMs: () => lastMs, centre: () => centre};
+  })();
 
   // ------------------------------------------------------------ QWebChannel
   if (typeof QWebChannel !== "undefined" && typeof qt !== "undefined") {
@@ -456,5 +762,5 @@ const App = (() => {
 
   // _debug is for automated tests only (tests/ and manual profiling).
   return {init, update, focus, select, deselect, setError, toast, stats, setHistory, setRoute,
-          _debug: () => ({map, store, trailLine, routeLayer})};
+          setStyle, _debug: () => ({map, store, trailLine, routeLayer, tiles, disp, Scope})};
 })();

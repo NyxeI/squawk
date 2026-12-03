@@ -1,6 +1,6 @@
 #!/usr/bin/env bash
 # SPDX-License-Identifier: GPL-3.0-only
-# Installs Squawk for the current user (no root needed):
+# Installs Squawk for the current user on Linux (no root needed). Windows: install.ps1.
 #   ~/.local/share/squawk/{app,venv}   program files and virtualenv
 #   ~/.local/bin/squawk                launcher
 #   ~/.local/share/applications/squawk.desktop  + icon

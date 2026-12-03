@@ -18,7 +18,7 @@ HOST = "app"
 HOME = QUrl("squawk://app/index.html")
 
 MIME = {".html": b"text/html", ".js": b"text/javascript", ".css": b"text/css",
-        ".png": b"image/png", ".svg": b"image/svg+xml"}
+        ".png": b"image/png", ".svg": b"image/svg+xml", ".woff2": b"font/woff2"}
 # Provided by Qt itself; the page loads it as squawk://app/qwebchannel.js.
 QWEBCHANNEL_JS = ":/qtwebchannel/qwebchannel.js"
 
@@ -42,6 +42,10 @@ def resolve(root: Path, path: str) -> tuple[bytes, bytes] | None:
         if not f.open(QIODevice.ReadOnly):
             return None
         return bytes(f.readAll().data()), MIME[".js"]
+    # "\\" and ":" are separators or drive/stream markers on Windows. web/ uses neither, so
+    # refuse them on every platform and the same rules apply on Linux and Windows.
+    if "\\" in path or ":" in path:
+        return None
     root = root.resolve()
     try:
         target = (root / path.lstrip("/")).resolve()

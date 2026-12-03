@@ -7,7 +7,7 @@
      send data anywhere. Inline styles are needed by Leaflet and the SVG sprite. -->
 <meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'self';
   style-src 'self' 'unsafe-inline'; img-src 'self' data: https://tile.openstreetmap.org;
-  connect-src 'none'; font-src 'none'; object-src 'none'; media-src 'none'; frame-src 'none';
+  connect-src 'none'; font-src 'self'; object-src 'none'; media-src 'none'; frame-src 'none';
   worker-src 'none'; base-uri 'none'; form-action 'none'">
 <title>Squawk</title>
 <link rel="stylesheet" href="leaflet/leaflet.css">
@@ -61,6 +61,7 @@
 
 <script src="leaflet/leaflet.js"></script>
 <script src="qwebchannel.js"></script>
+<script src="data/acc.js"></script>
 <script src="app.js"></script>
 </body>
 </html>

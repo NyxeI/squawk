@@ -17,9 +17,12 @@ def test_smoke_offscreen(tmp_path):
     shot = tmp_path / "smoke.png"
     env = dict(os.environ, QT_QPA_PLATFORM="offscreen",
                QTWEBENGINE_CHROMIUM_FLAGS="--disable-gpu",
-               XDG_CONFIG_HOME=str(tmp_path / "config"),  # don't touch real settings
+               # Don't touch real settings or read/fill the real tile cache. SQUAWK_PROFILE_DIR
+               # works on Linux and Windows; XDG_* also catch anything else Qt writes on Linux.
+               SQUAWK_PROFILE_DIR=str(tmp_path / "profile"),
+               XDG_CONFIG_HOME=str(tmp_path / "config"),
                XDG_DATA_HOME=str(tmp_path / "data"),
-               XDG_CACHE_HOME=str(tmp_path / "cache"))  # don't read or fill the real tile cache
+               XDG_CACHE_HOME=str(tmp_path / "cache"))
     proc = subprocess.run(
         [sys.executable, "-m", "squawk", "--mock", "--smoke-test", "5", "--screenshot", str(shot)],
         cwd=ROOT, env=env, capture_output=True, text=True, timeout=90)
@@ -30,3 +33,4 @@ def test_smoke_offscreen(tmp_path):
     assert result["stats"]["count"] > 0
     assert proc.returncode == 0, proc.stderr[-3000:]
     assert shot.exists() and shot.stat().st_size > 0
+    assert (tmp_path / "profile" / "config" / "Squawk" / "Squawk.ini").is_file()

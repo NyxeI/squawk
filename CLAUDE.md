@@ -1,6 +1,6 @@
 # Squawk — notes for Claude Code
 
-Squawk is a Linux desktop flight tracker: PySide6 (Qt 6) + QtWebEngine + Leaflet 1.9.4 (stored
+Squawk is a desktop flight tracker for Linux and Windows: PySide6 (Qt 6) + QtWebEngine + Leaflet 1.9.4 (stored
 locally in `web/leaflet/`), using free ADS-B sources. The original brief is `SPEC.md`; it was
 written when the project was still called *SkyTrack*. **Current state, findings and open
 items: `STATUS.md`. Read it first and update it at the end of a session.**
@@ -10,12 +10,15 @@ items: `STATUS.md`. Read it first and update it at the end of a session.**
 ```sh
 python -m squawk                 # live (default source adsb.fi)
 python -m squawk --mock          # offline simulated traffic (--mock-count N, --mock-outage A:B)
-python -m pytest -q              # 54 tests incl. offscreen smoke test (~7 s)
+python -m pytest -q              # 71 tests incl. offscreen smoke test (~8 s)
 
-# end-to-end UI checks, offscreen, with throwaway settings (modes: interaction | outage | perf | live SRC)
-# (modes: interaction | outage | perf | security | live SRC). Isolate the cache too, or tiles
-# come from (and go into) the real ~/.cache/Squawk.
+# end-to-end UI checks, offscreen, with throwaway settings
+# (modes: interaction | radar | outage | perf | perf-radar | security | live SRC; perf-radar
+# reads RADAR_BG=dark|black). Isolate the cache too, or tiles
+# come from (and go into) the real ~/.cache/Squawk. SQUAWK_PROFILE_DIR isolates settings,
+# web profile and tile cache on Linux and Windows; XDG_* catch the rest on Linux.
 S=$(mktemp -d); QT_QPA_PLATFORM=offscreen QTWEBENGINE_CHROMIUM_FLAGS="--disable-gpu" \
+  SQUAWK_PROFILE_DIR=$S/profile \
   XDG_CONFIG_HOME=$S/cfg XDG_DATA_HOME=$S/data XDG_CACHE_HOME=$S/cache \
   PYTHONPATH=. python tools/ui_checks.py interaction $S
 
@@ -26,6 +29,24 @@ H=$(mktemp -d); env -u XDG_DATA_HOME HOME=$H ./install.sh
 Dependencies on this machine come from Arch packages: `pyside6`, `qt6-webengine`,
 `python-requests`, `python-pytest` (Python 3.14, PySide6 6.12). Optional and not installed yet:
 `python-pysocks` (SOCKS proxy), `python-keyring` (secrets in KWallet's Secret Service).
+
+## Platforms (Linux and Windows)
+
+- One codebase. Each platform difference is a single `if sys.platform == "win32":` branch with
+  a comment; the Linux path stays as it was. Current branches: `Settings._protect` (no chmod on
+  Windows; `%APPDATA%` ACLs instead), `main()` (taskbar AppUserModelID), keyring hint text in
+  the settings dialog. The user-facing list of differences is the table in README
+  ("Platform differences"): keep it in sync.
+- Installers: `install.sh` (Linux) and `install.ps1` (Windows) follow the same steps; change
+  both together. `install.ps1` can't be run here (no PowerShell); CI runs it on
+  `windows-latest` (`.github/workflows/tests.yml`, offline/mock only).
+- Windows ignores `XDG_*` (Qt takes AppData from the known folders, not env vars, and also
+  not from `APPDATA`). Isolate with `SQUAWK_PROFILE_DIR` (`settings.profile_dir()`).
+- The `squawk://` handler refuses `\` and `:` on every platform (drive letters, UNC, NTFS
+  streams); keep the rules identical on both.
+- `.gitattributes` keeps `web/leaflet/` and `tests/fixtures/` byte-exact (`leaflet.css` ships
+  with CRLF and is SHA-256 checked). `packaging/squawk.ico` is generated from `squawk.svg`:
+  `magick packaging/squawk.svg -background none -define icon:auto-resize=256,64,48,32,24,16 packaging/squawk.ico`.
 
 ## Layout
 
@@ -40,7 +61,12 @@ Dependencies on this machine come from Arch packages: `pyside6`, `qt6-webengine`
 - `squawk/settings.py`: QSettings INI at `~/.config/Squawk/Squawk.ini`, created 0600; migrates once
   from `~/.config/SkyTrack/SkyTrack.ini`.
 - `web/app.js`: JS aircraft store (keyed by hex), markers updated in place, trail + history,
-  details panel. `App._debug()` exists for `tools/ui_checks.py`.
+  details panel. `App._debug()` exists for `tools/ui_checks.py`. Radar look: `App.setStyle()`,
+  `body.radar`, `shapeFor()` returns `"radar"` (target + leader + data block divIcon), and the
+  `Scope` canvas (history dots, range rings, coastlines from `web/data/coast.js`, built by
+  `tools/make_coast.py` from Natural Earth). Range rings centre on the nearest area control
+  centre from `web/data/acc.js` (hand-made, town-level positions). Display settings live
+  under `display/*`.
 - `tests/fixtures/`: real API responses recorded 2026-12-02, plus hand-written edge cases.
   `adsbdb_route_*.json` are **hand-written with invented callsigns**: adsbdb's route data may
   not be republished, so never commit recorded adsbdb responses (or a route cache on disk).
@@ -51,8 +77,9 @@ Dependencies on this machine come from Arch packages: `pyside6`, `qt6-webengine`
   `LocalContentCanAccessFileUrls` can stay off. `register_scheme()` must run before
   `QApplication` (also in `tools/ui_checks.py`). Only files below `web/` with a whitelisted
   suffix are served; `qwebchannel.js` comes from Qt's resource `:/qtwebchannel/qwebchannel.js`.
-- `web/index.html` has a strict CSP (no inline script, no eval, `connect-src 'none'`, images
-  only from self/data:/tile.openstreetmap.org). New tile servers or inline scripts need a CSP
+- `web/index.html` has a strict CSP (no inline script, no eval, `connect-src 'none'`, fonts
+  only from self (bundled JetBrains Mono in `web/fonts/`), images only from
+  self/data:/tile.openstreetmap.org). New tile servers or inline scripts need a CSP
   change, and CSP violations show up as JS errors in the checks.
 - Area queries go through `coarse_query()`; never send the exact view. Its bbox is derived from
   the blurred circle only: snapping the view bbox separately leaked a finer position.
@@ -69,6 +96,11 @@ Dependencies on this machine come from Arch packages: `pyside6`, `qt6-webengine`
 - The page holds the QWebChannel bridge: only `squawk://app/index.html` may load in the main frame
   (`Page.acceptNavigationRequest`). Links open in the system browser. Keep it that way.
 - Mock data must keep `seen_s = 0`, or fixture aircraft show as stale.
+- `will-change: transform` on 2,000 radar markers doubled pan frame times in software
+  rendering (each leader line became a compositor layer); radar targets set it to `auto`.
+  The `Scope` canvas redraws on `moveend`, not on every `move` frame.
+- `fetch`/XHR are blocked by the CSP (`connect-src 'none'`): bundled data is shipped as a
+  `.js` file and loaded with a `<script>` element (see `Scope.loadCoast`).
 
 ## API etiquette (shared IP quota!)
 

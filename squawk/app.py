@@ -23,7 +23,7 @@ from PySide6.QtWidgets import (QApplication, QCheckBox, QComboBox, QDialog, QDia
 from squawk import USER_AGENT, __version__
 from squawk.backoff import Backoff, quota_interval
 from squawk.bridge import Bridge
-from squawk.settings import Settings
+from squawk.settings import Settings, profile_dir
 from squawk.sources import SOURCES, Source, SourceError, make_source
 from squawk.sources.base import PROXY, chromium_proxy_flag, coarse_query, validate_proxy
 from squawk.sources.mock import MockSource
@@ -129,12 +129,31 @@ class SettingsDialog(QDialog):
         if settings.secrets_in_keyring:
             where = QLabel("🔒 Keys and secrets are stored in your system keyring.")
         else:
+            if sys.platform == "win32":
+                how = ("Run <code>pip install keyring</code> to keep them in Windows Credential "
+                       "Manager instead.")
+            else:
+                how = ("Install <code>python-keyring</code> (or <code>pip install keyring</code>) "
+                       "to keep them in your system keyring instead.")
             where = QLabel("⚠ Keys and secrets are stored in <b>plain text</b> in "
-                           f"<code>{settings.q.fileName()}</code> (readable only by you). "
-                           "Install <code>python-keyring</code> to keep them in your system "
-                           "keyring instead.")
+                           f"<code>{settings.q.fileName()}</code> (readable only by you). " + how)
         where.setWordWrap(True)
         form.addRow(where)
+
+        form.addRow(QLabel("<b>Display</b>"))
+        self.style = QComboBox()
+        self.style.addItem("Map", "map")
+        self.style.addItem("Radar scope", "radar")
+        self.style.setCurrentIndex(self.style.findData(settings.style))
+        form.addRow("Look", self.style)
+        self.background = QComboBox()
+        self.background.addItem("Dark map", "dark")
+        self.background.addItem("Black scope (coastlines only, no map tiles)", "black")
+        self.background.setCurrentIndex(self.background.findData(settings.radar_background))
+        form.addRow("Radar background", self.background)
+        self.rings = QCheckBox("Range rings around the view centre (radar look)")
+        self.rings.setChecked(settings.range_rings)
+        form.addRow(self.rings)
 
         form.addRow(QLabel("<b>Privacy</b>"))
         self.proxy = QLineEdit(settings.proxy)
@@ -259,6 +278,12 @@ class MainWindow(QMainWindow):
         spacer = QWidget()
         spacer.setSizePolicy(QSizePolicy.Expanding, QSizePolicy.Preferred)
         tb.addWidget(spacer)
+        self.radar_action = tb.addAction("Radar view")
+        self.radar_action.setCheckable(True)
+        self.radar_action.setChecked(self.settings.style == "radar")
+        self.radar_action.setShortcut(QKeySequence("Ctrl+R"))
+        self.radar_action.setToolTip("Switch between the map and the radar-scope look (Ctrl+R)")
+        self.radar_action.toggled.connect(self._on_radar_toggled)
         tb.addAction("Settings…", self._open_settings)
 
         self.status_label = QLabel()
@@ -272,6 +297,9 @@ class MainWindow(QMainWindow):
 
     def _build_web(self):
         self.profile = QWebEngineProfile("Squawk", self)  # persistent tile cache
+        if (d := profile_dir()) is not None:  # SQUAWK_PROFILE_DIR: throwaway profile
+            self.profile.setPersistentStoragePath(str(d / "data"))
+            self.profile.setCachePath(str(d / "cache"))
         self.profile.setHttpUserAgent(USER_AGENT)
         # No cookies at all (tile servers don't need them), no stored permissions, no spellcheck.
         self.profile.setPersistentCookiesPolicy(QWebEngineProfile.NoPersistentCookies)
@@ -318,7 +346,9 @@ class MainWindow(QMainWindow):
     def _on_js_ready(self):
         self.js_ready = True
         lat, lon, zoom = self.settings.view
-        self.js(f"App.init({json.dumps({'center': [lat, lon], 'zoom': zoom, 'version': __version__})})")
+        cfg = {'center': [lat, lon], 'zoom': zoom, 'version': __version__,
+               'display': self.settings.display}
+        self.js(f"App.init({json.dumps(cfg)})")
 
     def _on_view_changed(self, v: dict):
         self.view = v
@@ -449,12 +479,27 @@ class MainWindow(QMainWindow):
             self.settings.source = key
             self._switch_source(key)
 
+    def _apply_display(self):
+        self.radar_action.blockSignals(True)
+        self.radar_action.setChecked(self.settings.style == "radar")
+        self.radar_action.blockSignals(False)
+        self.js(f"App.setStyle({json.dumps(self.settings.display)})")
+
+    def _on_radar_toggled(self, on: bool):
+        self.settings.style = "radar" if on else "map"
+        self.settings.sync()
+        self._apply_display()
+
     def _open_settings(self):
         dlg = SettingsDialog(self.settings, self)
         if dlg.exec() == QDialog.Accepted:
             self.settings.opensky_credentials = dlg.credentials()
             self.settings.adsblol_key = dlg.adsblol_key()
             self.settings.remember_view = dlg.remember.isChecked()
+            self.settings.style = dlg.style.currentData()
+            self.settings.radar_background = dlg.background.currentData()
+            self.settings.range_rings = dlg.rings.isChecked()
+            self._apply_display()
             if dlg.proxy_url() != self.settings.proxy:
                 self.settings.proxy = dlg.proxy_url()
                 self.statusBar().showMessage("Proxy change takes effect after a restart", 10000)
@@ -637,6 +682,11 @@ def main(argv=None) -> int:
     logging.basicConfig(level=logging.DEBUG if args.verbose else logging.INFO,
                         format="%(levelname)s %(name)s: %(message)s")
     configure_proxy(args.proxy if args.proxy is not None else Settings(keyring=None).proxy)
+    if sys.platform == "win32":
+        # Windows groups taskbar buttons by AppUserModelID; without one the window shows up
+        # as python.exe with the Python icon. (Linux uses setDesktopFileName below.)
+        import ctypes
+        ctypes.windll.shell32.SetCurrentProcessExplicitAppUserModelID("Squawk")
     QApplication.setAttribute(Qt.AA_ShareOpenGLContexts)
     register_scheme()
     app = QApplication(sys.argv[:1])

@@ -3,8 +3,11 @@
 
 Usage (from the repo root):
   QT_QPA_PLATFORM=offscreen PYTHONPATH=. python tools/ui_checks.py MODE [SOURCE] SCREENSHOT_DIR
-MODE: interaction | outage (~100 s) | perf (2,000 aircraft) | security | live SOURCE (real network)
-Use a throwaway XDG_CONFIG_HOME/XDG_DATA_HOME to keep your own settings untouched.
+MODE: interaction | outage (~100 s) | perf (2,000 aircraft) | perf-radar | radar (radar look)
+      | security | live SOURCE (real network)
+Keep your own settings and tile cache untouched with a throwaway profile:
+  Linux and Windows: SQUAWK_PROFILE_DIR=DIR (settings, web profile and cache below DIR)
+  Linux only:        XDG_CONFIG_HOME / XDG_DATA_HOME / XDG_CACHE_HOME (ignored on Windows)
 """
 import json
 import sys
@@ -41,7 +44,8 @@ def check(name, cond, info=""):
 
 
 args = {"interaction": ["--mock"], "outage": ["--mock", "--mock-outage", "8:45"],
-        "perf": ["--mock", "--mock-count", "2000"], "security": ["--mock"], "live": []}[mode]
+        "perf": ["--mock", "--mock-count", "2000"], "perf-radar": ["--mock", "--mock-count", "2000"],
+        "radar": ["--mock"], "security": ["--mock"], "live": []}[mode]
 w = MainWindow(parse_args(args))
 w.resize(1280, 800)
 w.show()
@@ -175,12 +179,16 @@ elif mode == "outage":
     END = 101
 
 # ------------------------------------------------------------------ perf (2000 aircraft)
-elif mode == "perf":
+elif mode in ("perf", "perf-radar"):
+    if mode == "perf-radar":  # RADAR_BG=black for the black scope (default: dark map)
+        import os
+        w.settings.radar_background = os.environ.get("RADAR_BG", "dark")
+        at(1, lambda: w.radar_action.setChecked(True))
     at(1, lambda: None)
     at(3, lambda: js("App._debug().map.setView([50.04, 8.56], 6); return 1", lambda _: None))
     at(12, lambda: state(lambda s: (log("perf state", s), check("~2000 aircraft loaded",
                                                                   s["count"] > 1800, s["count"]),
-                                    shot("6-2000-aircraft"))))
+                                    shot(f"6-2000-aircraft-{mode}"))))
     PAN_JS = """
       const m = App._debug().map; window.__frames = []; let last = performance.now(), i = 0;
       function f(now) { window.__frames.push(now - last); last = now;
@@ -188,7 +196,8 @@ elif mode == "perf":
       requestAnimationFrame(f); return 1;"""
     at(13, lambda: js(PAN_JS, lambda _: None))
     at(22, lambda: js("""const f = window.__frames.slice(1); f.sort((a,b)=>a-b);
-                         return {n: f.length, max: f[f.length-1], p95: f[Math.floor(f.length*.95)],
+                         const raw = window.__frames.slice(1), worst = raw.indexOf(f[f.length-1]);
+                         return {n: f.length, max: f[f.length-1], p95: f[Math.floor(f.length*.95)], worst,
                                  median: f[f.length>>1]};""",
                       lambda r: (log("pan frame times (ms)", r),
                                  check("no frame > 200 ms while panning", r and r["max"] < 200, r))))
@@ -197,9 +206,110 @@ elif mode == "perf":
           {lat: e.d.lat + 0.01, track_deg: (e.d.track_deg || 0) + 7, alt_ft: (e.d.alt_ft || 0) + 900}));
       const t = performance.now(); App.update({aircraft: ac, source: 'x', merge: true});
       return {n: ac.length, ms: performance.now() - t};"""
+    if mode == "perf-radar":
+        at(22.5, lambda: js("const S = App._debug().Scope; S.redraw(); return 1", lambda _: None))
+        at(22.8, lambda: js("return App._debug().Scope.lastMs()", lambda ms: (
+            log("scope canvas draw (ms)", ms), check("scope canvas draw < 50 ms", ms < 50, ms))))
     at(23, lambda: js(UPD_JS, lambda r: (log("App.update", r),
                                          check("update of all markers < 200 ms", r["ms"] < 200, r))))
     END = 25
+
+# ------------------------------------------------------------------ radar look
+elif mode == "radar":
+    ctx = {}
+    LOOK_JS = """
+      const d = App._debug(), st = [...d.store.values()], cl = document.body.classList;
+      return {n: st.length, rt: st.filter(e => e.el.classList.contains('rt')).length,
+              svg: st.filter(e => e.el.querySelector('svg')).length,
+              radar: cl.contains('radar'), black: cl.contains('bg-black'), dark: cl.contains('bg-dark'),
+              tiles: d.map.hasLayer(d.tiles), tileImgs: document.querySelectorAll('.leaflet-tile').length,
+              coast: d.Scope.loaded(), attrib: document.querySelector('.leaflet-control-attribution').textContent,
+              style: App.stats().style};"""
+
+    def look(cb):
+        js(LOOK_JS, cb)
+
+    PICK_JS = """
+      const d = App._debug(), b = d.map.getBounds();
+      for (const [h, e] of d.store) if (!e.d.on_ground && !e.d.emergency && e.d.callsign && e.d.gs_kt > 150
+          && e.d.alt_ft > 5000 && e.leadPx > 15 && e.leadPx < 100 && b.contains([e.d.lat, e.d.lon]))
+        return {hex: h, lead: e.leadPx, db: [...e.el.querySelectorAll('.db div')].map(x => x.textContent),
+                cs: e.d.callsign, alt: e.d.alt_ft, gs: e.d.gs_kt, lat: e.d.lat,
+                h: parseFloat(e.el.querySelector('.lead').style.height)};
+      return null;"""
+
+    at(4, lambda: w.radar_action.setChecked(True))
+    at(5, lambda: look(lambda r: (
+        check("toolbar toggle switches to radar look and saves it",
+              r["radar"] and r["dark"] and r["style"] == "radar" and w.settings.style == "radar", r),
+        check("all markers are radar targets", r["n"] > 100 and r["rt"] == r["n"] and r["svg"] == 0, r),
+        check("dark map keeps the tiles", r["tiles"], r))))
+    at(5.5, lambda: js(PICK_JS, lambda r: (
+        log("radar target", r), ctx.update(t=r),
+        check("leader line drawn", r and r["h"] == r["lead"] > 0, r),
+        check("data block: callsign / altitude in 100 ft / speed",
+              r and r["db"][0] == r["cs"] and r["db"][1].startswith(f"{round(r['alt'] / 100):03d}")
+              and r["db"][1].endswith(str(round(r["gs"]))), r))))
+    at(6, lambda: js("const m = App._debug().map; m.setZoom(m.getZoom() + 1, {animate: false}); return 1",
+                     lambda _: None))
+    at(7, lambda: js(f"""const e = App._debug().store.get({json.dumps(ctx["t"]["hex"]) if ctx.get("t") else "null"});
+                         return e ? {{lead: e.leadPx, gs: e.d.gs_kt}} : null;""",
+                     lambda r: check("leader length doubles per zoom step",
+                                     r and 1.8 <= r["lead"] / ctx["t"]["lead"] * ctx["t"]["gs"] / r["gs"] <= 2.2,
+                                     (ctx["t"]["lead"], r))) if ctx.get("t") else check("target picked", False))
+    at(8, lambda: js(f"""const e = App._debug().store.get({json.dumps(ctx["t"]["hex"])});
+                         e.marker.fire('click'); return 1""", lambda _: None) if ctx.get("t") else None)
+    at(9, lambda: state(lambda s: (
+        check("select works in radar look (panel + trail)", s["sel"] == ctx["t"]["hex"] and s["panel"]
+              and s["trail"] >= 2, s), shot("radar-1-dark-selected"))))
+    at(9.3, lambda: js("""const td = document.querySelector('#p-fields td'), cs = getComputedStyle(td);
+        return {color: cs.color, font: cs.fontFamily, loaded: document.fonts.check('12px "JetBrains Mono"'),
+                centre: App._debug().Scope.centre()};""", lambda r: (
+        check("panel: white JetBrains Mono text, font loaded from the app", r["color"] == "rgb(255, 255, 255)"
+              and "JetBrains Mono" in r["font"] and r["loaded"], r),
+        check("range rings centred on the nearest ACC (Langen near Frankfurt)",
+              r["centre"] and r["centre"]["name"] == "LANGEN ACC", r["centre"]))))
+    at(10, lambda: js("App._debug().map.setZoom(6, {animate: false}); return 1", lambda _: None))
+    at(11.5, lambda: js("""const d = App._debug(); let shown = 0, hidden = 0, sel = null;
+        for (const e of d.store.values()) {
+          const vis = getComputedStyle(e.el.querySelector('.db')).display !== 'none';
+          if (e.el.classList.contains('sel')) sel = vis;
+          else if (!e.d.emergency) vis ? shown++ : hidden++;
+        }
+        return {shown, hidden, sel};""", lambda r: (
+        check("zoomed out: data blocks hidden except selected", r["shown"] == 0 and r["hidden"] > 50
+              and r["sel"] is True, r), shot("radar-2-zoom6"))))
+    at(12, lambda: (setattr(w.settings, "radar_background", "black"), w._apply_display(),
+                    js("App._debug().map.setZoom(8, {animate: false}); return 1", lambda _: None)))
+    at(14, lambda: look(lambda r: (
+        check("black scope: no tile layer, no tiles in the page", r["black"] and not r["tiles"]
+              and r["tileImgs"] == 0, r),
+        check("black scope: coastlines loaded and credited", r["coast"] and "Natural Earth" in r["attrib"]
+              and "OpenStreetMap" not in r["attrib"], r["attrib"]),
+        shot("radar-3-black"))))
+    at(14.5, lambda: js("""const c = App._debug().Scope.canvas(), x = c.getContext('2d');
+        const px = x.getImageData(0, 0, c.width, c.height).data; let lit = 0;
+        for (let i = 3; i < px.length; i += 16) if (px[i] > 0) lit++;
+        return lit;""", lambda n: check("scope canvas draws rings/coast/dots", n > 500, n)))
+    at(14.7, lambda: js("App._debug().map.setView([35.0, 100.0], 7, {animate: false}); return 1", lambda _: None))
+    at(15.5, lambda: js("return App._debug().Scope.centre()",
+                        lambda c: check("no ACC within 800 nm (central Asia): no rings", c is None, c)))
+    at(15.6, lambda: js("App._debug().map.setView([47.6, 8.0], 8, {animate: false}); return 1", lambda _: None))
+    at(16.2, lambda: js("return App._debug().Scope.centre()",
+                        lambda c: (check("centre switches while panning (Zurich area)",
+                                         c and c["name"] == "ZURICH ACC", c), shot("radar-3b-zurich"))))
+    at(16.4, lambda: js("App.deselect(); App._debug().map.setView([50.04, 8.56], 8, {animate: false}); "
+                        "return App.stats().selected", lambda s: check("deselect", s is None)))
+    at(17, lambda: w.radar_action.setChecked(False))
+    at(18, lambda: look(lambda r: (
+        check("back to map look: silhouettes and tiles restored", not r["radar"] and r["rt"] == 0
+              and r["svg"] == r["n"] and r["tiles"] and w.settings.style == "map", r),
+        shot("radar-4-map-again"))))
+    at(18.5, lambda: js("""const c = App._debug().Scope.canvas(), x = c.getContext('2d');
+        const px = x.getImageData(0, 0, c.width, c.height).data; let lit = 0;
+        for (let i = 3; i < px.length; i += 16) if (px[i] > 0) lit++;
+        return lit;""", lambda n: check("scope canvas empty in map look", n == 0, n)))
+    END = 19
 
 # ------------------------------------------------------------------ live source
 elif mode == "live":
@@ -283,6 +393,12 @@ if mode == "security":
                      lambda r: (check("hostile API text is shown as text, never as HTML",
                                       r["imgs"] == 0 and r["scripts"] == 0 and r["tooltips"] == 0
                                       and r["pwned"] is None and r["shown"], r), shot("sec-xss"))))
+    at(7.3, lambda: js("App.setStyle({style: 'radar'}); return 1", lambda _: None))
+    at(7.6, lambda: js("""const el = App._debug().store.get('abcdef').el;
+        return {imgs: el.querySelectorAll('img, script').length, pwned: window.__pwned || null,
+                shown: el.querySelector('.db').textContent.includes('<img src=x')};""",
+                       lambda r: check("hostile text in radar data block shown as text",
+                                       r["imgs"] == 0 and r["pwned"] is None and r["shown"], r)))
     at(8, lambda: js("location.href = 'https://example.com/'; return 1", lambda _: None))
     at(9.5, lambda: check("page cannot navigate away",
                           w.page.url().toString() == "squawk://app/index.html", w.page.url().toString()))

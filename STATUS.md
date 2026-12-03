@@ -1,8 +1,8 @@
 # Squawk — project status
 
-Last updated: **2026-12-03**, second session. Version **0.2.0**, public remote
+Last updated: **2026-12-03**, fourth session (Windows support; release v0.3.0). Version **0.3.0**, public remote
 https://github.com/NyxeI/squawk. Releases: **v0.1** (MVP + flight routes) and **v0.2.0**
-(privacy & hardening, merged from branch `hardening`).
+(privacy & hardening, merged from branch `hardening`), **v0.3.0** (radar view, Windows support).
 
 ## Where things stand
 
@@ -23,6 +23,9 @@ started. The user has run the app and said it "looks good already".
 | install.sh (venv, launcher, .desktop, icon, `--uninstall`), README, GPL-3.0 license | done |
 | **Flight route** (origin → destination, airline, remaining distance, map line, plausibility) | done 2026-12-03 |
 | Security: navigation locked to local page; settings file 0600, folder 0700 | done |
+| **Radar view** (ATC look: targets, leader lines, data blocks, history dots, range rings around the nearest real area control centre; dark map or black scope with Natural Earth coastlines), `Ctrl+R` + Settings | done 2026-12-03, released in v0.3.0 |
+| Details panel restyled after user feedback ("less AI generated"): flat black, white text, bundled JetBrains Mono (OFL), same in both looks | done 2026-12-03, released in v0.3.0 |
+| **Windows support** next to Linux: `install.ps1`, Start menu `.ico`, taskbar ID, no chmod on Windows, `SQUAWK_PROFILE_DIR`, Windows-path refusal in `squawk://`, `.gitattributes`, CI matrix Linux + Windows, README platform table | done 2026-12-03, released in v0.3.0, **not yet run on Windows** |
 | **Privacy & hardening** (branch `hardening`): blurred area queries, UA without URL, proxy (fail closed), no cookies/storage/permissions, `squawk://` page without file access, CSP, HTTPS-only/no redirects/20 MB cap, input caps, keyring secrets, remember-position toggle, SECURITY.md | done 2026-12-03, released in v0.2.0 |
 
 ## Verified (2026-12-02)
@@ -50,6 +53,32 @@ started. The user has run the app and said it "looks good already".
   line removed on deselect; no JS errors.
 - Live: adsb.fi + adsbdb, 3 airliners near FRA (AFR95LE CDG→CPH, CPA291 HKG→BRU,
   BAW911U FRA→LHR), all plausible.
+
+## Verified (2026-12-03, radar view)
+
+- `pytest`: 57 passed (3 new in `tests/test_display.py`).
+- `ui_checks radar` (new): toolbar toggle switches and saves; all markers become radar
+  targets; leader = 1 min of flight and doubles per zoom step; data block text; selection,
+  panel, trail still work; data blocks hidden at zoom ≤ 7 except the selected one; black
+  scope removes the tile layer (0 tiles in the page), loads and credits the coastlines;
+  back to map restores silhouettes and tiles; no JS errors. `interaction`, `security`
+  (+ hostile callsign in the data block stays text) and `perf` (map: max 150 ms) pass.
+- `perf-radar`, 2,000 aircraft, software rendering: median pan frame 50 ms (map look:
+  67 ms), p95 83–117 ms, scope canvas draw 5–9 ms. **But single frames of 170–316 ms** in most
+  runs, usually just after the first poll update during the pan; it moves around and does
+  not repeat on the second update (GC or compositor, not pinned down). So `perf-radar`
+  usually reports one FAIL on the 200 ms rule. Not measured on a real GPU.
+- Fixed on the way: 2,000 `will-change: transform` layers (median 117 → 50 ms) and
+  redrawing the canvas on every `move` frame.
+- User liked it, then asked for rings on **real controller positions** (chose area control
+  centres over airports) and a less "AI-looking" panel (white text, JetBrains Mono).
+  `web/data/acc.js`: 80 ACCs/ARTCCs in Europe + North America, written from memory at
+  town-level accuracy, **not checked against an official source**. Rings are true distance
+  circles around the nearest centre within 800 nm of the view centre; bearing labels sit
+  where each 30° line leaves the view. `ui_checks radar` covers Langen near FRA, Zurich
+  when panned there, and none over central Asia; panel text white + font loaded.
+- CSP: `font-src 'none'` → `'self'` for the bundled font; `.woff2` added to the scheme
+  handler's MIME whitelist.
 
 ## Verified (2026-12-03, privacy & hardening, v0.2.0)
 
@@ -137,6 +166,11 @@ started. The user has run the app and said it "looks good already".
    end of the session and used up the shared adsb.lol quota.
 
 **Not verified yet:**
+- Windows as a whole: `install.ps1` and the app were never run on Windows (no PowerShell or
+  Windows here). First check: push and watch the `windows-latest` CI job (tests, UI checks,
+  install.ps1 round trip); then a manual test on a real PC (Start menu, taskbar icon, tiles,
+  settings in `%APPDATA%\Squawk`, keyring → Credential Manager, `-Uninstall`). The Linux CI
+  job is untested too (apt package list for QtWebEngine may need tweaks).
 - Real-GPU performance with 2,000 aircraft (only software rendering was measured), and real
   mouse use beyond the user's quick look.
 - OAuth2 login for OpenSky with real client credentials (no account was available).
@@ -159,6 +193,9 @@ started. The user has run the app and said it "looks good already".
   most 4,000 points.
 
 ## Suggested next steps
+
+0. Radar view: user feedback on the look; optional ideas: leader length setting (1/2/3 min),
+   altitude-coloured targets, data block with aircraft type.
 
 The data-accuracy items were discussed with the user and offered, but not yet chosen.
 1. Smooth movement between polls (dead reckoning). This removes the 5 s jumps; it is a Phase 2 item.

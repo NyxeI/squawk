@@ -248,8 +248,24 @@ def test_scheme_serves_only_web_files(tmp_path):
     # a symlink inside web/ pointing outside must not be followed out
     (tmp_path / "web").mkdir()
     (tmp_path / "secret.js").write_text("x")
-    (tmp_path / "web" / "link.js").symlink_to(tmp_path / "secret.js")
+    try:
+        (tmp_path / "web" / "link.js").symlink_to(tmp_path / "secret.js")
+    except OSError:  # Windows without developer mode may not create symlinks
+        pytest.skip("cannot create symlinks here")
     assert resolve(tmp_path / "web", "/link.js") is None
+
+
+@pytest.mark.parametrize("bad", [
+    "/..\\squawk\\app.py", "/leaflet\\leaflet.js", "/..%5Csquawk%5Capp.py",
+    "/C:/Windows/win.ini", "/c:\\windows\\win.ini", "//server/share/x.js",
+    "/index.html:stream", "/NUL.js", "/con.css", "/INDEX.HTML", "/leaflet/LEAFLET.JS"])
+def test_scheme_windows_style_paths_refused(bad):
+    """Backslashes, drive letters, UNC paths, NTFS streams, reserved device names and
+    case variants. They matter on Windows; refusing them everywhere keeps the rules the same
+    on Linux and Windows."""
+    pytest.importorskip("PySide6.QtWebEngineCore", exc_type=ImportError)
+    from squawk.webscheme import resolve
+    assert resolve(ROOT / "web", bad) is None
 
 
 LEAFLET_SHA256 = {  # official leaflet@1.9.4 dist files (checked against unpkg/npm 2026-12-03)
@@ -312,10 +328,42 @@ def test_secrets_go_to_keyring_and_migrate(tmp_path):
     text = ini.read_text()
     assert "s3cret" not in text and "lolkey" not in text and "my-id" in text
     assert s.opensky_credentials == ("my-id", "s3cret") and s.adsblol_key == "lolkey"
-    assert oct(ini.stat().st_mode & 0o777) == "0o600"
+    if sys.platform != "win32":  # Windows: the per-user ACLs of %APPDATA% protect it instead
+        assert oct(ini.stat().st_mode & 0o777) == "0o600"
 
     s.adsblol_key = ""  # clearing deletes it from the keyring too
     assert s.adsblol_key == "" and ("Squawk", "adsblol/api_key") not in kr.store
+
+
+@pytest.mark.skipif(sys.platform == "win32", reason="Linux/Unix file modes")
+def test_settings_file_private_on_unix(tmp_path):
+    pytest.importorskip("PySide6.QtCore")
+    _settings(tmp_path, None).adsblol_key = "k"
+    assert oct((tmp_path / "s.ini").stat().st_mode & 0o777) == "0o600"
+
+
+def test_settings_protect_never_raises(tmp_path, monkeypatch):
+    """_protect takes the Windows branch (no chmod) or the Unix one; neither may fail."""
+    pytest.importorskip("PySide6.QtCore")
+    for platform in ("win32", "linux"):
+        monkeypatch.setattr(sys, "platform", platform)
+        s = _settings(tmp_path / platform, None)
+        s.adsblol_key = "k"
+        assert s.adsblol_key == "k"
+
+
+def test_profile_dir_moves_settings(tmp_path, monkeypatch):
+    pytest.importorskip("PySide6.QtCore")
+    from PySide6.QtCore import QSettings
+    from squawk.settings import Settings
+    default = Path(QSettings(QSettings.IniFormat, QSettings.UserScope, "x", "y").fileName())
+    monkeypatch.setenv("SQUAWK_PROFILE_DIR", str(tmp_path))
+    try:
+        s = Settings(keyring=None)
+        assert Path(s.q.fileName()) == tmp_path.resolve() / "config" / "Squawk" / "Squawk.ini"
+    finally:  # QSettings.setPath is process-wide: put the default back for later tests
+        monkeypatch.delenv("SQUAWK_PROFILE_DIR")
+        QSettings.setPath(QSettings.IniFormat, QSettings.UserScope, str(default.parent.parent))
 
 
 def test_keyring_failure_falls_back_to_file(tmp_path):

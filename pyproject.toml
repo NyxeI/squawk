@@ -1,7 +1,11 @@
 [project]
 name = "squawk"
-version = "0.2.0"
-description = "Live ADS-B flight tracker for the Linux desktop"
+version = "0.3.0"
+description = "Live ADS-B flight tracker for the Linux and Windows desktop"
+classifiers = [
+    "Operating System :: POSIX :: Linux",
+    "Operating System :: Microsoft :: Windows",
+]
 readme = "README.md"
 license = "GPL-3.0-only"
 license-files = ["LICENSE"]
