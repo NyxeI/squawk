@@ -16,7 +16,9 @@ def _settings(tmp_path):
 
 def test_overwatch_defaults_off_without_pin(tmp_path):
     s = _settings(tmp_path)
-    assert s.overwatch == {"on": False, "pin": None, "radius_nm": 25, "zoom": 11}
+    assert s.overwatch == {"on": False, "pin": None, "radius_nm": 25, "zoom": 11,
+                           "circles": [{"name": "Overhead", "priority": False, "radius_m": 500.0}],
+                           "triggers": []}
     s.overwatch_on = True  # on, but no pin yet: the page must not track
     assert s.overwatch["on"] is False
 
@@ -27,7 +29,8 @@ def test_overwatch_roundtrip_and_clamping(tmp_path):
     s.overwatch_radius, s.overwatch_zoom = 999, 3
     s.sync()
     s2 = _settings(tmp_path)
-    assert s2.overwatch == {"on": True, "pin": (50.03, 8.57), "radius_nm": 250, "zoom": 8}
+    ow = s2.overwatch
+    assert (ow["on"], ow["pin"], ow["radius_nm"], ow["zoom"]) == (True, (50.03, 8.57), 250, 8)
     s2.overwatch_pin = None
     assert s2.overwatch_pin is None and s2.overwatch["on"] is False
     s2.q.setValue("overwatch/lat", 91)
@@ -74,3 +77,35 @@ def test_fetch_area_follows_blurred_pin_not_view():
     lat, lon, r, _ = area_query(view, on)
     assert (lat, lon) == (50.0, 8.5)  # grid cell, not the exact pin
     assert distance_nm(lat, lon, 50.037, 8.562) + 25 <= r
+
+
+def test_overwatch_circles_validated(tmp_path):
+    s = _settings(tmp_path)
+    s.overwatch_circles = [{"name": f"c{i}", "diameter_km": 2.0, "priority": True} for i in range(6)]
+    assert [c["name"] for c in s.overwatch_circles] == ["c0", "c1", "c2", "c3"]  # 4 inner + watch = 5
+    s.overwatch_circles = [{"name": "big", "diameter_km": 1e9, "priority": "yes"},
+                           {"name": "tiny", "diameter_km": -3, "priority": True},
+                           {"name": "<b>x\u0000y" * 5, "diameter_km": 1},
+                           {"name": "nan", "diameter_km": float("nan")}]
+    got = s.overwatch_circles
+    assert got[0] == {"name": "big", "diameter_km": 100.0, "priority": False}
+    assert got[1] == {"name": "tiny", "diameter_km": 0.1, "priority": True}
+    assert len(got) == 3 and got[2]["name"] == "<b>xy<b>xy<b>xy<b>xy"  # 20 chars, page escapes
+    s.overwatch_circles = [{"name": " ", "diameter_km": 1}]
+    assert s.overwatch_circles == []
+    s.overwatch_circles = [{"name": "big", "diameter_km": 100}]
+    s.overwatch_radius = 1  # inner circles never reach past the watch circle
+    assert s.overwatch["circles"][0]["radius_m"] == 1852
+    for junk in ("not json", "{}", '"abc"', "[1, 2]", '[{"diameter_km": {}}]'):
+        s.q.setValue("overwatch/circles", junk)
+        assert s.overwatch_circles in ([{"name": "Overhead", "diameter_km": 1.0, "priority": False}], [])
+    s.overwatch_circles = []
+    assert _settings(tmp_path).overwatch_circles == []  # all removed stays removed
+
+
+def test_overwatch_triggers_filtered(tmp_path):
+    s = _settings(tmp_path)
+    s.overwatch_triggers = ["emergency", "bogus", "military"]
+    assert _settings(tmp_path).overwatch_triggers == ["military", "emergency"]
+    s.q.setValue("overwatch/triggers", "military,<script>,fastjet")
+    assert s.overwatch_triggers == ["military", "fastjet"]

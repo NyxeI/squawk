@@ -1,6 +1,6 @@
 # Squawk — project status
 
-Last updated: **2026-12-04** (release v0.6.0: Overwatch mode and regional squawk meanings; before that v0.5.0, hover explanations in the details panel; the 3D work is stashed as `stash@{0}` "view-3d wip 2", restore with `git switch view-3d && git stash pop`). Before that: 2026-12-03, fifth session (details panel, altitude trail, photos; release v0.4.0). Version **0.6.0**, public remote
+Last updated: **2026-12-04** (Overwatch inner circles + triggers, committed, unreleased; release v0.6.0: Overwatch mode and regional squawk meanings; before that v0.5.0, hover explanations in the details panel; the 3D work is stashed as `stash@{0}` "view-3d wip 2", restore with `git switch view-3d && git stash pop`). Before that: 2026-12-03, fifth session (details panel, altitude trail, photos; release v0.4.0). Version **0.6.0**, public remote
 https://github.com/NyxeI/squawk. Releases: **v0.1** (MVP + flight routes) and **v0.2.0**
 (privacy & hardening, merged from branch `hardening`), **v0.3.0** (radar view, Windows support), **v0.3.1** (`squawk://` exact-path rule, found by Windows CI),
 **v0.4.0** (more aircraft details, altitude-coloured trail, optional photos), **v0.5.0** (field explanations on hover, recent trace + smoothed trail), **v0.6.0** (Overwatch, squawk meanings per region).
@@ -45,6 +45,22 @@ started. The user has run the app and said it "looks good already".
   the 4 new Overwatch checks (lock-on, centred after polls, standby, off). Not tried live yet.
 - Seen in the screenshots: the squawk hover tooltip (`#tip`) from the earlier hover check stays
   visible after deselect when no mouseout happens. Only in the test; worth a look.
+
+## Overwatch circles + triggers (2026-12-04, after v0.6.0, committed on main, unreleased)
+
+- User asked for several circles (limit 3–5, picked 5 = watch + 4 inner) and triggers.
+  Decisions: triggers apply to the watch circle only; inner circles can take priority;
+  in-app toast on a trigger lock-on; inner circles list aircraft in `#ow-status` + `.ow-in`
+  ring. Diameter in km (user thinks "1 km overhead circle"), watch radius stays nm.
+- Settings `overwatch/circles` (JSON, validated: ≤ 4, name ≤ 20 printable, 0.1–100 km,
+  malformed → default Overhead circle) and `overwatch/triggers` (military, fastjet = cat A6,
+  supersonic = Mach ≥ 1, emergency). Target tiers in `owTier()` (`web/app.js`).
+- Left out: per-circle trigger matrix, desktop notifications/sound, type lists for fighters.
+- `pytest` 104 passed; `ui_checks interaction` all pass incl. 4 new checks (trigger beats
+  closer civil, Overhead list + ring, priority beats trigger, rings cleared when off).
+  Not tried live; real A6 / Mach ≥ 1 traffic is rare, so those triggers are unproven on data.
+- Settings dialog now scrolls (`QScrollArea`, buttons outside it): it had grown taller than
+  small screens and Qt squeezed the wrapped notes. README Overwatch section rewritten as steps.
 
 ## Verified (2026-12-04, squawk meanings per region, released in v0.6.0)
 

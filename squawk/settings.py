@@ -3,7 +3,9 @@
 %APPDATA%\\Squawk\\Squawk.ini on Windows."""
 from __future__ import annotations
 
+import json
 import logging
+import math
 import os
 import shutil
 import sys
@@ -12,8 +14,12 @@ from pathlib import Path
 from PySide6.QtCore import QSettings
 
 from squawk.sources import DEFAULT_SOURCE, SOURCES
+from squawk.sources.base import clean_str
 
 DEFAULT_VIEW = (50.0379, 8.5622, 8)  # Frankfurt
+OW_TRIGGERS = ("military", "fastjet", "supersonic", "emergency")
+OW_MAX_INNER = 4  # plus the watch circle: 5 circles
+OW_DEFAULT_CIRCLES = [{"name": "Overhead", "diameter_km": 1.0, "priority": False}]
 KEYRING_SERVICE = "Squawk"
 SECRET_KEYS = ("opensky/client_secret", "adsblol/api_key")
 log = logging.getLogger(__name__)
@@ -237,11 +243,50 @@ class Settings:
         self.q.setValue("overwatch/history", bool(v))
 
     @property
+    def overwatch_circles(self) -> list[dict]:
+        """Inner circles around the pin: [{name, diameter_km, priority}], at most 4.
+        Stored as JSON; anything malformed falls back to the default Overhead circle."""
+        raw = self.q.value("overwatch/circles", None)
+        if raw is None:
+            return [dict(c) for c in OW_DEFAULT_CIRCLES]
+        try:
+            items = json.loads(str(raw))
+            out = []
+            for c in items[:OW_MAX_INNER]:
+                name = clean_str(c.get("name"), 20)
+                d = float(c.get("diameter_km"))
+                if name and math.isfinite(d):
+                    out.append({"name": name, "diameter_km": round(max(0.1, min(100.0, d)), 1),
+                                "priority": c.get("priority") is True})
+            return out
+        except (ValueError, TypeError, AttributeError, KeyError):
+            return [dict(c) for c in OW_DEFAULT_CIRCLES]
+
+    @overwatch_circles.setter
+    def overwatch_circles(self, v: list[dict]):
+        self.q.setValue("overwatch/circles", json.dumps(v))
+
+    @property
+    def overwatch_triggers(self) -> list[str]:
+        """Which kinds of aircraft in the watch circle beat the closest one."""
+        raw = str(self.q.value("overwatch/triggers", "") or "")
+        return [t for t in OW_TRIGGERS if t in raw.split(",")]
+
+    @overwatch_triggers.setter
+    def overwatch_triggers(self, v):
+        self.q.setValue("overwatch/triggers", ",".join(t for t in OW_TRIGGERS if t in v))
+
+    @property
     def overwatch(self) -> dict:
-        """What the page needs: passed to App.setOverwatch. on is False without a pin."""
-        pin = self.overwatch_pin
+        """What the page needs: passed to App.setOverwatch. on is False without a pin.
+        Inner circles never reach past the watch circle: nothing outside it is fetched."""
+        pin, r_nm = self.overwatch_pin, self.overwatch_radius
+        circles = [{"name": c["name"], "priority": c["priority"],
+                    "radius_m": min(c["diameter_km"] * 500, r_nm * 1852)}
+                   for c in self.overwatch_circles]
         return {"on": self.overwatch_on and pin is not None, "pin": pin,
-                "radius_nm": self.overwatch_radius, "zoom": self.overwatch_zoom}
+                "radius_nm": r_nm, "zoom": self.overwatch_zoom,
+                "circles": circles, "triggers": self.overwatch_triggers}
 
     # Reserved for Phase 2 (unit toggle, themes); stored so the format stays stable.
     @property

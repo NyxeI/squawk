@@ -17,13 +17,13 @@ from PySide6.QtWebChannel import QWebChannel
 from PySide6.QtWebEngineCore import QWebEnginePage, QWebEngineProfile, QWebEngineSettings
 from PySide6.QtWebEngineWidgets import QWebEngineView
 from PySide6.QtWidgets import (QApplication, QCheckBox, QComboBox, QDialog, QDialogButtonBox,
-                               QFormLayout, QLabel, QLineEdit, QMainWindow, QSizePolicy, QSpinBox,
-                               QToolBar, QWidget)
+                               QDoubleSpinBox, QFormLayout, QFrame, QHBoxLayout, QLabel, QLineEdit, QMainWindow, QSizePolicy, QSpinBox,
+                               QScrollArea, QToolBar, QVBoxLayout, QWidget)
 
 from squawk import USER_AGENT, __version__
 from squawk.backoff import Backoff, quota_interval
 from squawk.bridge import Bridge
-from squawk.settings import Settings, profile_dir
+from squawk.settings import OW_MAX_INNER, Settings, profile_dir
 from squawk.sources import SOURCES, Source, SourceError, make_source
 from squawk.sources.base import PROXY, chromium_proxy_flag, coarse_query, validate_proxy
 from squawk.sources.mock import MockSource
@@ -119,7 +119,14 @@ class SettingsDialog(QDialog):
     def __init__(self, settings: Settings, parent=None):
         super().__init__(parent)
         self.setWindowTitle("Squawk settings")
-        form = QFormLayout(self)
+        # The form scrolls: it is taller than small screens, and Qt would squeeze the notes.
+        body = QWidget()
+        form = QFormLayout(body)
+        scroll = QScrollArea(widgetResizable=True, frameShape=QFrame.NoFrame)
+        scroll.setHorizontalScrollBarPolicy(Qt.ScrollBarAlwaysOff)
+        scroll.setWidget(body)
+        outer = QVBoxLayout(self)
+        outer.addWidget(scroll)
         self.lolkey = QLineEdit(settings.adsblol_key)
         self.lolkey.setEchoMode(QLineEdit.Password)
         lol = QLabel("<b>adsb.lol API key</b> (optional) — without a key adsb.lol allows "
@@ -176,6 +183,40 @@ class SettingsDialog(QDialog):
                                     "(2 adsb.lol requests per new aircraft)")
         self.ow_history.setChecked(settings.overwatch_history)
         form.addRow(self.ow_history)
+        trig = QHBoxLayout()
+        self.ow_triggers = {}
+        for key, text, tip in (
+                ("military", "Military", "Flagged as military by the data source"),
+                ("fastjet", "Fast jet", "ADS-B category A6: high performance (> 5 g, > 400 kt)"),
+                ("supersonic", "Supersonic", "Mach 1 or more (not reported by OpenSky)"),
+                ("emergency", "Emergency", "Squawk 7500 / 7600 / 7700 or emergency status")):
+            cb = QCheckBox(text, toolTip=tip)
+            cb.setChecked(key in settings.overwatch_triggers)
+            self.ow_triggers[key] = cb
+            trig.addWidget(cb)
+        form.addRow("Track first", trig)
+        tnote = QLabel("Ticked kinds of aircraft in the watch circle are tracked instead of the "
+                       "closest one.")
+        tnote.setWordWrap(True)
+        form.addRow(tnote)
+        cnote = QLabel("Inner circles around the same pin (diameter; clear the name to remove "
+                       "one). Aircraft inside are listed in the Overwatch line, at any altitude. "
+                       "With \"priority\" they are tracked before anything else.")
+        cnote.setWordWrap(True)
+        form.addRow(cnote)
+        self.ow_circles = []
+        circles = settings.overwatch_circles
+        for i in range(OW_MAX_INNER):
+            c = circles[i] if i < len(circles) else {"name": "", "diameter_km": 1.0, "priority": False}
+            name = QLineEdit(c["name"], maxLength=20, placeholderText="name")
+            diam = QDoubleSpinBox(suffix=" km", decimals=1, minimum=0.1, maximum=100.0,
+                                  singleStep=0.5, value=c["diameter_km"], toolTip="Diameter")
+            prio = QCheckBox("priority", checked=c["priority"])
+            row = QHBoxLayout()
+            for wdg in (name, diam, prio):
+                row.addWidget(wdg)
+            form.addRow(f"Circle {i + 2}", row)
+            self.ow_circles.append((name, diam, prio))
         self.ow_clear = QCheckBox("Clear the pin")
         self.ow_clear.setEnabled(settings.overwatch_pin is not None)
         form.addRow(self.ow_clear)
@@ -215,7 +256,8 @@ class SettingsDialog(QDialog):
         bb = QDialogButtonBox(QDialogButtonBox.Save | QDialogButtonBox.Cancel)
         bb.accepted.connect(self._check_and_accept)
         bb.rejected.connect(self.reject)
-        form.addRow(bb)
+        outer.addWidget(bb)  # outside the scroll area: always visible
+        self.resize(620, 720)
 
     def _check_and_accept(self):
         url = self.proxy.text().strip()
@@ -579,6 +621,10 @@ class MainWindow(QMainWindow):
             self.settings.overwatch_radius = dlg.ow_radius.value()
             self.settings.overwatch_zoom = dlg.ow_zoom.value()
             self.settings.overwatch_history = dlg.ow_history.isChecked()
+            self.settings.overwatch_triggers = [k for k, cb in dlg.ow_triggers.items() if cb.isChecked()]
+            self.settings.overwatch_circles = [
+                {"name": n.text().strip(), "diameter_km": d.value(), "priority": p.isChecked()}
+                for n, d, p in dlg.ow_circles if n.text().strip()]
             if dlg.ow_clear.isChecked():
                 self.settings.overwatch_pin = None
             self._apply_display()

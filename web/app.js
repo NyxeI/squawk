@@ -692,49 +692,94 @@ const App = (() => {
   }
 
   // ------------------------------------------------------------ Overwatch
-  // A pin and a circle: the closest fresh aircraft inside gets selected and kept centred.
-  // The target stays while it is inside (no flip-flopping); empty circle = standby view.
-  // cfg from Python: {on, pin: [lat, lon] | null, radius_nm, zoom}
-  let ow = {on: false, pin: null, radius_nm: 25, zoom: 11, target: null, standby: false};
+  // A pin and a watch circle: the best fresh aircraft inside gets selected and kept centred.
+  // Best = inside a priority inner circle (smallest first), then a trigger match, then any;
+  // closest within the same tier. The target stays unless something of a better tier shows
+  // up (no flip-flopping); empty circle = standby view. Inner circles list what's inside.
+  // cfg from Python: {on, pin: [lat, lon] | null, radius_nm, zoom,
+  //                   circles: [{name, radius_m, priority}], triggers: ["military", ...]}
+  let ow = {on: false, pin: null, radius_nm: 25, zoom: 11, circles: [], triggers: [],
+            target: null, standby: false};
+  const OW_TRIGGERS = {
+    military: (d) => d.military, fastjet: (d) => d.category === "A6",
+    supersonic: (d) => d.mach != null && d.mach >= 1, emergency: (d) => d.emergency,
+  };
+  const OW_TRIGGER_TEXT = {military: "military", fastjet: "fast jet", supersonic: "supersonic",
+                           emergency: "emergency"};
 
   function setOverwatch(cfg) {
-    const moved = JSON.stringify([cfg.pin, cfg.radius_nm, cfg.on]) !== JSON.stringify([ow.pin, ow.radius_nm, ow.on]);
+    const key = (o) => JSON.stringify([o.pin, o.radius_nm, o.on, o.circles, o.triggers]);
+    const before = key(ow);
     Object.assign(ow, cfg);
-    if (moved) {  // start over; drop the selection only if Overwatch made it
+    if (key(ow) !== before) {  // start over; drop the selection only if Overwatch made it
       if (ow.target && ow.target === selected) deselect();
       ow.target = null; ow.standby = false;
     }
     owLayer.clearLayers();
     if (ow.pin) {
       const style = isRadar() ? {color: "#6eff96"} : {color: "#d0306a"};
+      const opacity = ow.on ? 0.9 : 0.4;
       L.circle(ow.pin, {...style, radius: ow.radius_nm * NM, weight: 2, dashArray: "6 6", fill: false,
-                        interactive: false, opacity: ow.on ? 0.9 : 0.4}).addTo(owLayer);
+                        interactive: false, opacity}).addTo(owLayer);
+      for (const c of ow.circles)
+        L.circle(ow.pin, {...style, radius: c.radius_m, weight: 1.5, fill: false,
+                          interactive: false, opacity}).addTo(owLayer);
       L.circleMarker(ow.pin, {...style, radius: 6, weight: 2, fillColor: "#fff", fillOpacity: 1,
                               interactive: false}).addTo(owLayer);
     }
     overwatchStep();
   }
 
+  // Tier of one aircraft at distance m from the pin: [tier, why]; lower wins.
+  // Priority circles are sorted smallest first, so the innermost one wins.
+  function owTier(e, m) {
+    const prio = ow.circles.filter((c) => c.priority).sort((a, b) => a.radius_m - b.radius_m);
+    const i = prio.findIndex((c) => m <= c.radius_m);
+    if (i >= 0) return [i, `in ${prio[i].name}`];
+    const trig = ow.triggers.find((t) => OW_TRIGGERS[t] && OW_TRIGGERS[t](e.d));
+    if (trig) return [prio.length, `${OW_TRIGGER_TEXT[trig]} in range`];
+    return [prio.length + 1, null];
+  }
+
+  const owAlt = (d) => d.on_ground ? "GND" : d.alt_ft == null ? "alt ?" :
+    d.alt_ft >= 18000 ? `FL${String(Math.round(d.alt_ft / 100)).padStart(3, "0")}` : `${fmt(d.alt_ft)} ft`;
+
   function overwatchStep() {
     const st = $("ow-status");
-    if (!ow.on || !ow.pin || !map) { st.hidden = true; return; }
+    const on = ow.on && ow.pin && map;
+    if (!on) {
+      for (const e of store.values()) if (e.el) e.el.classList.remove("ow-in");
+      st.hidden = true;
+      return;
+    }
     const pin = L.latLng(ow.pin), now = Date.now(), r = ow.radius_nm * NM;
     const dist = (e) => now - e.lastSeen > STALE_AFTER_MS ? Infinity : map.distance(pin, [e.d.lat, e.d.lon]);
-    let t = ow.target && store.get(ow.target);
-    if (!t || dist(t) > r) {
-      t = null;
-      let best = r;
-      for (const e of store.values()) { const m = dist(e); if (m <= best) { best = m; t = e; } }
+    const inner = ow.circles.map(() => []);
+    let best = null, bestTier = Infinity, bestM = Infinity, bestWhy = null;
+    for (const e of store.values()) {
+      const m = dist(e);
+      let inAny = false;
+      ow.circles.forEach((c, i) => { if (m <= c.radius_m) { inner[i].push([m, e]); inAny = true; } });
+      if (e.el) e.el.classList.toggle("ow-in", inAny);
+      if (m > r) continue;
+      const [tier, why] = owTier(e, m);
+      if (tier < bestTier || (tier === bestTier && m < bestM)) { best = e; bestTier = tier; bestM = m; bestWhy = why; }
     }
-    if (t) {
-      const pos = [t.d.lat, t.d.lon];
-      if (t.d.hex !== ow.target) {  // lock on
-        ow.target = t.d.hex;
+    let t = ow.target && store.get(ow.target);
+    if (t && dist(t) <= r && owTier(t, dist(t))[0] <= bestTier) best = t;  // sticky
+    const extra = ow.circles.map((c, i) => inner[i].length ?
+      ` · ${c.name}: ` + inner[i].sort((a, b) => a[0] - b[0]).map(([, e]) => `${label(e.d)} ${owAlt(e.d)}`).join(", ")
+      : "").join("");
+    if (best) {
+      const pos = [best.d.lat, best.d.lon];
+      if (best.d.hex !== ow.target) {  // lock on
+        ow.target = best.d.hex;
         ow.standby = false;
         map.setView(pos, ow.zoom);
-        select(t.d.hex, true);
+        select(best.d.hex, true);
+        if (bestWhy) toast(`Overwatch: ${label(best.d)} ${bestWhy}`);
       } else map.panTo(pos);
-      st.textContent = `Overwatch · tracking ${label(t.d)} · ${fmt(dist(t) / NM)} nm from pin`;
+      st.textContent = `Overwatch · tracking ${label(best.d)} · ${fmt(dist(best) / NM, 1)} nm from pin${extra}`;
     } else {
       if (ow.target && ow.target === selected) deselect();
       ow.target = null;
@@ -742,7 +787,7 @@ const App = (() => {
         ow.standby = true;
         map.fitBounds(L.latLng(ow.pin).toBounds(2 * r).pad(0.25));
       }
-      st.textContent = `Overwatch · standby · ${ow.radius_nm} nm`;
+      st.textContent = `Overwatch · standby · ${ow.radius_nm} nm${extra}`;
     }
     st.hidden = false;
   }

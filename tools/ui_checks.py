@@ -204,8 +204,10 @@ if mode == "interaction":
     def ow_pin_on_aircraft():
         a = next(a for h, a in w.known.items() if not a.get("on_ground") and not a.get("emergency")
                  and h not in w.history)  # cached history would be shown for free
+        ow_template.update(a)  # for the injected aircraft further down
         w._on_overwatch_pinned(a["lat"], a["lon"])
         w.ow_action.setChecked(True)
+    ow_template = {}
     at(35, ow_pin_on_aircraft)
     OW_STATE = """const d = App._debug(), m = d.map, st = document.getElementById('ow-status');
                   const e = d.ow.target && d.store.get(d.ow.target);
@@ -236,7 +238,48 @@ if mode == "interaction":
     at(48, lambda: w.ow_action.setChecked(False))
     at(49, lambda: js(OW_STATE, lambda s: check("overwatch off: status hidden",
                                                 s["status"] is None and s["target"] is None, s)))
-    END = 50
+
+    # Overwatch triggers + inner circles, with injected aircraft over the empty Atlantic:
+    # closer civil one vs farther military one (trigger), then one inside the 1 km Overhead circle.
+    def ow_inject(*planes):
+        base = dict(ow_template, on_ground=False, emergency=False, military=False,
+                    category="A3", mach=None, seen_s=0, alt_ft=3000)
+        ac = [dict(base, hex=h, callsign=cs, reg=None, lat=lat, lon=-30.0, military=mil)
+              for h, cs, lat, mil in planes]
+        w.js(f"App.update({json.dumps({'aircraft': ac, 'merge': True})})")
+    OW_IN = """const d = App._debug(), st = document.getElementById('ow-status'),
+                  t = document.getElementById('toast');
+               return {target: d.ow.target, status: st.hidden ? null : st.textContent,
+                       toast: t.hidden ? null : t.textContent, layers: d.owLayer.getLayers().length,
+                       ring: [...d.store.values()].filter(e => e.el.classList.contains('ow-in'))
+                                                  .map(e => e.d.hex)};"""
+    def ow_triggers_on():
+        w.settings.overwatch_triggers = ["military"]
+        w.settings.overwatch_circles = [{"name": "Overhead", "diameter_km": 1.0, "priority": False}]
+        w.ow_action.setChecked(True)  # pin is still mid-Atlantic
+    at(49.5, ow_triggers_on)
+    at(50, lambda: ow_inject(("f00001", "CIV1", 0.05, False), ("f00002", "MIL1", -0.2, True)))
+    at(51, lambda: js(OW_IN, lambda s: check(
+        "trigger: farther military beats closer civil, toast shown",
+        s["target"] == "f00002" and "military in range" in (s["toast"] or "")
+        and s["layers"] == 3 and not s["ring"], s)))
+    at(51.5, lambda: ow_inject(("f00003", "OVH1", 0.002, False)))
+    at(52.5, lambda: js(OW_IN, lambda s: (check(
+        "overhead circle lists aircraft + ring, military stays tracked",
+        s["target"] == "f00002" and "Overhead: OVH1 3,000 ft" in (s["status"] or "")
+        and s["ring"] == ["f00003"], s), shot("4d-overwatch-overhead"))))
+    def ow_priority():
+        w.settings.overwatch_circles = [{"name": "Overhead", "diameter_km": 1.0, "priority": True}]
+        w._overwatch_changed()
+        ow_inject(("f00001", "CIV1", 0.05, False), ("f00002", "MIL1", -0.2, True),
+                  ("f00003", "OVH1", 0.002, False))
+    at(53, ow_priority)
+    at(54, lambda: js(OW_IN, lambda s: check(
+        "priority circle beats the military trigger",
+        s["target"] == "f00003" and "in Overhead" in (s["toast"] or ""), s)))
+    at(54.5, lambda: w.ow_action.setChecked(False))
+    at(55.5, lambda: js(OW_IN, lambda s: check("overwatch off: rings cleared", not s["ring"], s)))
+    END = 56
 
 # ------------------------------------------------------------------ outage (8 s .. 45 s)
 elif mode == "outage":

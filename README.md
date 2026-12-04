@@ -34,15 +34,34 @@ ADS-B data and needs no API keys.
   switch as you pan; beyond 800 nm from any centre there are none. In Settings you can choose a dimmed dark map or a
   black scope with only coastlines and borders (no map tiles are downloaded then), and turn
   the rings off. Everything else (panning, search, details, routes) works the same.
-- **Overwatch** (`Ctrl+O` or the toolbar button): right-click the map to place a pin, and
-  Squawk watches the circle around it (radius in Settings, default 25 nm). While the circle
-  is empty it shows a standby view of the whole area. As soon as an aircraft enters, it zooms
-  in on the closest one, keeps it centred and opens its details; it stays on that aircraft
-  until it leaves the circle, then takes the next closest or goes back to standby. To look
-  around freely, switch Overwatch off. By default Overwatch doesn't load the flight history
-  of the aircraft it picks (each one would cost 2 of adsb.lol's 500 daily requests); switch
-  it on in Settings, or click the aircraft yourself. The pin is stored only in your settings file; servers
-  see the same blurred area as for normal browsing.
+- **Overwatch** (`Ctrl+O` or the toolbar button) watches a spot for you, e.g. your home:
+  1. Right-click the map where you want the pin. Squawk watches the circle around it
+     (the *watch circle*, radius in Settings, default 25 nm).
+  2. While the circle is empty you see a standby view of the whole area. When an aircraft
+     enters, Squawk zooms in on it, keeps it centred and opens its details. It stays on that
+     aircraft until it leaves the circle, then picks the next one or goes back to standby.
+  3. To look around freely, switch Overwatch off; the pin stays for next time.
+
+  In **Settings → Overwatch** you can tune what it picks:
+  - **Track first:** tick *Military*, *Fast jet* (ADS-B category A6), *Supersonic*
+    (Mach 1 or more; OpenSky doesn't report Mach) or *Emergency*. Such an aircraft in the
+    watch circle is tracked instead of the closest one, and a short message says why
+    (e.g. "Overwatch: GAF123 military in range"). With nothing ticked, the closest wins.
+  - **Inner circles** (up to 4, so 5 circles in all): smaller circles around the same pin,
+    each with a name and a diameter in km. The default is *Overhead*, 1 km across, which
+    shows what is flying over the pin. Aircraft inside are listed in the Overwatch line at
+    the top left with their altitude (e.g. "Overhead: DLH4AB 3,200 ft") and get a dashed
+    ring on the map. Distance is measured along the ground, so any altitude counts. Tick
+    *priority* and an aircraft in that circle is tracked before everything else, even a
+    trigger match (with several priority circles, the smallest wins). Clear a circle's name
+    to remove it. Inner circles can't be bigger than the watch circle.
+  - Overwatch doesn't load the flight history of the aircraft it picks by default (each one
+    would cost 2 of adsb.lol's 500 daily requests); switch it on there, or click the
+    aircraft yourself. *Clear the pin* removes the pin.
+
+  Privacy: the pin is stored only in your settings file. Servers see the same blurred area
+  as for normal browsing, and the inner circles and triggers cost no extra requests (they
+  only look at aircraft already loaded).
 - Source selector, refresh interval, and the last map view are remembered between launches.
 
 ## Install
