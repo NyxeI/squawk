@@ -124,6 +124,14 @@ if mode == "interaction":
                                   check("panel sections + aircraft fields",
                                         r["secs"][:2] == ["Aircraft", "Flight"] and r["type"]
                                         and r["cat"] and r["pos"], r))))
+    at(8.25, lambda: js("""const tr = [...document.querySelectorAll('#p-fields tr:not(.sec)')]
+                               .find((t) => t.cells[0].textContent === 'Squawk');
+                           tr.dispatchEvent(new MouseEvent('mouseover', {bubbles: true}));
+                           const tip = document.getElementById('tip');
+                           return {want: tr.dataset.tip, shown: !tip.hidden, text: tip.textContent};""",
+                        lambda r: (check("squawk hover explanation shown",
+                                         r["want"] and r["shown"] and r["text"] == r["want"], r),
+                                   QTimer.singleShot(300, lambda: shot("1c-tip")))))
     def photo_check(r):
         from squawk.sources.photos import MockPhotos
         want = MockPhotos().fetch(ctx["hex"])

@@ -89,6 +89,7 @@ const App = (() => {
     map.on("click", () => deselect());
     document.addEventListener("keydown", (e) => { if (e.key === "Escape") deselect(); });
     $("panel-close").addEventListener("click", () => deselect());
+    initTips();
     $("panel-toggle").addEventListener("click", () => {
       const p = $("panel");
       p.classList.toggle("collapsed");
@@ -502,6 +503,42 @@ const App = (() => {
   }
 
   const SQUAWK_NAMES = {"7500": "hijack", "7600": "radio failure", "7700": "emergency"};
+  // hover explanations; codes outside 7500/7600/7700 differ by region, so the region is named
+  const SQUAWK_HELP = {
+    "7500": "Hijack: unlawful interference with the aircraft.",
+    "7600": "Radio failure: the crew can't talk to air traffic control.",
+    "7700": "General emergency, e.g. a medical or technical problem.",
+    "7000": "Europe: flying under visual flight rules without an air traffic control service.",
+    "1200": "US / Canada: flying under visual flight rules.",
+    "2000": "Entering radar airspace without an assigned code yet, e.g. after an oceanic crossing.",
+    "1000": "Europe: instrument flight identified by its Mode S callsign instead of a unique code.",
+    "7400": "Drone (UAV) that has lost its control link.",
+    "7004": "Some European countries: aerobatics or display flying.",
+  };
+  const SQUAWK_ASSIGNED = "Transponder code assigned by air traffic control so controllers can pick this flight out on radar.";
+  const POS_HELP = {
+    "ADS-B": "The aircraft broadcasts its own GPS position.",
+    "ADS-R": "ADS-B position relayed by a ground station (US, from the 978 MHz UAT link).",
+    "TIS-B": "Position from ground radar, rebroadcast by a ground station.",
+    "ADS-C": "Position reported by satellite datalink, typically over oceans. Updates are infrequent.",
+    "MLAT": "Position triangulated by several receivers from signal arrival times; the aircraft sends no GPS position.",
+    "Mode S": "Only Mode S replies were received; the position is estimated.",
+  };
+  const HELP = {
+    Category: "ADS-B emitter category broadcast by the transponder: a size and wake turbulence class.",
+    "ICAO hex": "24-bit transponder address. It belongs to the airframe, not to the flight.",
+    Callsign: "Flight identity set by the crew: airline ICAO code plus flight number, or the registration.",
+    Altitude: "Barometric altitude, referenced to standard pressure (1013.25 hPa). Not the true height above ground.",
+    "GPS altitude": "Geometric height from satellite navigation. Differs from the barometric altitude depending on the weather.",
+    "Selected alt.": "Altitude the crew has set on the autopilot: where the aircraft is climbing or descending to.",
+    "Ground speed": "Speed over the ground, including the effect of wind.",
+    Airspeed: "IAS: indicated airspeed, what the pilots fly by. TAS: true speed through the air. M: Mach, fraction of the speed of sound.",
+    "Vertical rate": "Rate of climb (↑) or descent (↓).",
+    Track: "Direction of movement over the ground. With wind this differs from where the nose points.",
+    Wind: "Calculated from airspeed, heading and ground speed, so it's an estimate.",
+    "Outside temp.": "Calculated from Mach number and true airspeed, so it's an estimate.",
+    "Last seen": "Time since the last position update from the data source.",
+  };
   const COMPASS = ["N", "NE", "E", "SE", "S", "SW", "W", "NW"];
   // ADS-B emitter categories (weights are maximum take-off weight)
   const CATEGORIES = {A1: "light (< 7 t)", A2: "small (7–34 t)", A3: "large (34–136 t)",
@@ -519,12 +556,13 @@ const App = (() => {
     $("p-sub").textContent = [d.reg, d.desc || d.type].filter(Boolean).join(" · ") || "Unknown aircraft";
     const age = Math.max(0, (Date.now() - e.lastSeen) / 1000);
     const badges = [];
-    if (d.emergency) badges.push(`<span class="emerg">${(SQUAWK_NAMES[d.squawk] || "emergency").toUpperCase()}</span>`);
-    if (d.military) badges.push('<span class="mil">MILITARY</span>');
-    if (d.on_ground) badges.push('<span class="gnd">ON GROUND</span>');
-    if (age > STALE_AFTER_MS / 1000) badges.push('<span class="stale">STALE</span>');
+    if (d.emergency) badges.push(`<span class="emerg" data-tip="${esc(SQUAWK_HELP[d.squawk] || "The aircraft reports an emergency.")}">` +
+                                 `${(SQUAWK_NAMES[d.squawk] || "emergency").toUpperCase()}</span>`);
+    if (d.military) badges.push('<span class="mil" data-tip="Flagged as military by the data source">MILITARY</span>');
+    if (d.on_ground) badges.push('<span class="gnd" data-tip="The transponder reports that the aircraft is on the ground">ON GROUND</span>');
+    if (age > STALE_AFTER_MS / 1000) badges.push('<span class="stale" data-tip="No update for a while; the position may be out of date">STALE</span>');
     if (e.route && e.route.state === "ok" && !e.route.plausible)
-      badges.push('<span class="unconf" title="The aircraft is far from this route">ROUTE UNCONFIRMED</span>');
+      badges.push('<span class="unconf" data-tip="The aircraft is far from this route">ROUTE UNCONFIRMED</span>');
     showRouteHeader(e);
     $("p-badges").innerHTML = badges.join("");
 
@@ -553,7 +591,7 @@ const App = (() => {
       [SECTION, "Flight"],
       ["Callsign", d.callsign || dash],
       ...routeRows(e),
-      ["Squawk", sq],
+      ["Squawk", sq, d.squawk ? SQUAWK_HELP[d.squawk] || SQUAWK_ASSIGNED : null],
       [SECTION, "Now"],
       ["Altitude", alt],
       ["GPS altitude", air && d.alt_geom_ft != null ? ftm(d.alt_geom_ft) : null],
@@ -566,15 +604,30 @@ const App = (() => {
       ["Outside temp.", air && d.oat_c != null ? `${fmt(d.oat_c)} °C` : null],
       [SECTION, "Position"],
       ["Position", `${d.lat.toFixed(4)}, ${d.lon.toFixed(4)}`],
-      ["Position from", d.pos_source],
+      ["Position from", d.pos_source, POS_HELP[d.pos_source]],
       ["Last seen", `${fmt(age)} s ago`],
       ["Flight path", historyText(e)],
       ["Source", d.source],
     ].filter((r) => r[1] != null);
     $("p-fields").tBodies[0].innerHTML = rows
       .filter((r, i) => r[0] !== SECTION || (rows[i + 1] && rows[i + 1][0] !== SECTION))
-      .map(([k, v]) => k === SECTION ? `<tr class="sec"><th colspan="2">${esc(v)}</th></tr>`
-                                     : `<tr><th>${esc(k)}</th><td>${esc(v)}</td></tr>`).join("");
+      .map(([k, v, tip = HELP[k]]) => k === SECTION ? `<tr class="sec"><th colspan="2">${esc(v)}</th></tr>`
+        : `<tr${tip ? ` data-tip="${esc(tip)}"` : ""}><th>${esc(k)}</th><td>${esc(v)}</td></tr>`).join("");
+  }
+
+  // One persistent tooltip: showDetails() rebuilds the table every second, which would kill a native title tooltip.
+  function initTips() {
+    const tip = $("tip"), panel = $("panel");
+    panel.addEventListener("mouseover", (ev) => {
+      const t = ev.target.closest("[data-tip]");
+      if (!t) { tip.hidden = true; return; }
+      tip.textContent = t.dataset.tip;
+      tip.hidden = false;
+      const r = t.getBoundingClientRect(), p = panel.getBoundingClientRect();
+      tip.style.right = `${window.innerWidth - p.left + 6}px`;  // left of the panel, never over the values
+      tip.style.top = `${Math.min(r.top, window.innerHeight - tip.offsetHeight - 4)}px`;
+    });
+    panel.addEventListener("mouseleave", () => { tip.hidden = true; });
   }
 
   // ------------------------------------------------------------ messages

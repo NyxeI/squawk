@@ -1,9 +1,9 @@
 # Squawk — project status
 
-Last updated: **2026-12-03**, fifth session (details panel, altitude trail, photos; release v0.4.0). Version **0.4.0**, public remote
+Last updated: **2026-12-04** (release v0.5.0: hover explanations in the details panel; the 3D work is stashed as `stash@{0}` "view-3d wip 2", restore with `git switch view-3d && git stash pop`). Before that: 2026-12-03, fifth session (details panel, altitude trail, photos; release v0.4.0). Version **0.5.0**, public remote
 https://github.com/NyxeI/squawk. Releases: **v0.1** (MVP + flight routes) and **v0.2.0**
 (privacy & hardening, merged from branch `hardening`), **v0.3.0** (radar view, Windows support), **v0.3.1** (`squawk://` exact-path rule, found by Windows CI),
-**v0.4.0** (more aircraft details, altitude-coloured trail, optional photos).
+**v0.4.0** (more aircraft details, altitude-coloured trail, optional photos), **v0.5.0** (field explanations on hover, recent trace + smoothed trail).
 
 ## Where things stand
 
@@ -28,6 +28,17 @@ started. The user has run the app and said it "looks good already".
 | Details panel restyled after user feedback ("less AI generated"): flat black, white text, bundled JetBrains Mono (OFL), same in both looks | done 2026-12-03, released in v0.3.0 |
 | **Windows support** next to Linux: `install.ps1`, Start menu `.ico`, taskbar ID, no chmod on Windows, `SQUAWK_PROFILE_DIR`, Windows-path refusal in `squawk://`, `.gitattributes`, CI matrix Linux + Windows, README platform table | done 2026-12-03, released in v0.3.0, **not yet run on Windows** |
 | **Privacy & hardening** (branch `hardening`): blurred area queries, UA without URL, proxy (fail closed), no cookies/storage/permissions, `squawk://` page without file access, CSP, HTTPS-only/no redirects/20 MB cap, input caps, keyring secrets, remember-position toggle, SECURITY.md | done 2026-12-03, released in v0.2.0 |
+
+## Verified (2026-12-04, field explanations, v0.5.0)
+
+- Hovering a details row or badge shows a plain-English explanation: squawk (7500/7600/7700,
+  region-labelled 7000/1200/2000/1000/7400/7004, otherwise "assigned by ATC"), position source
+  per value, category, ICAO hex, callsign, altitudes, speeds, track, wind/temperature.
+  Texts live in `SQUAWK_HELP`, `POS_HELP`, `HELP` in `web/app.js`.
+- It's one persistent `#tip` div plus a delegated listener, not `title=""`: `tick()` rebuilds the
+  table every second, and that would close native tooltips.
+- `pytest` 92 passed; `ui_checks interaction` all pass, including the new "squawk hover
+  explanation shown" check (screenshot `1c-tip.png`).
 
 ## Verified (2026-12-02)
 

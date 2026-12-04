@@ -11,7 +11,8 @@ ADS-B data and needs no API keys.
   altitude, selected altitude, ground speed, IAS/TAS/Mach, vertical rate, track, wind,
   outside temperature) and position (incl. whether it came from ADS-B or MLAT). Values are
   shown in dual units. What's available depends on the source and the aircraft's
-  transponder; OpenSky sends no aircraft type, speeds or weather.
+  transponder; OpenSky sends no aircraft type, speeds or weather. Hover a field (dotted
+  label) or a badge for a short explanation, e.g. what the squawk code means.
 - The flight path of the selected aircraft since takeoff, colored by altitude with the same
   scale as the icons (legend at the bottom left). It is loaded when you click the aircraft
   and then extended with every update.

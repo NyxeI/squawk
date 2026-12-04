@@ -93,6 +93,13 @@ body { font: 13px/1.35 system-ui, "Noto Sans", "DejaVu Sans", sans-serif; color:
 #p-fields tr.sec th { padding: 12px 12px 4px; font-weight: 700; opacity: 1; letter-spacing: 1px; }
 #p-fields tr.sec:first-child th { padding-top: 6px; }
 #p-fields tr.sec, #p-fields tr.sec + tr { border-top-color: #3a3d40; }
+#p-fields tr[data-tip] th, #p-badges [data-tip] { cursor: help; }
+#p-fields tr[data-tip] th { text-decoration: underline dotted rgba(255, 255, 255, .5); text-underline-offset: 3px; }
+#tip {
+  position: absolute; z-index: 1100; max-width: 260px; padding: 6px 9px; pointer-events: none;
+  background: #0b0c0d; color: #fff; border: 1px solid #3a3d40; font: 11.5px/1.45 "JetBrains Mono", monospace;
+}
+#tip[hidden] { display: none; }
 
 /* ---- altitude legend for the trail colours (map look, while an aircraft is selected) ---- */
 #alt-legend {
