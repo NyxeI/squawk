@@ -1,9 +1,9 @@
 # Squawk — project status
 
-Last updated: **2026-12-04** (Overwatch inner circles + triggers, committed, unreleased; release v0.6.0: Overwatch mode and regional squawk meanings; before that v0.5.0, hover explanations in the details panel; the 3D work is stashed as `stash@{0}` "view-3d wip 2", restore with `git switch view-3d && git stash pop`). Before that: 2026-12-03, fifth session (details panel, altitude trail, photos; release v0.4.0). Version **0.6.0**, public remote
+Last updated: **2026-12-04** (release v0.6.1: Overwatch inner circles + triggers; before that v0.6.0: Overwatch mode and regional squawk meanings; before that v0.5.0, hover explanations in the details panel; the 3D work is stashed as `stash@{0}` "view-3d wip 2", restore with `git switch view-3d && git stash pop`). Before that: 2026-12-03, fifth session (details panel, altitude trail, photos; release v0.4.0). Version **0.6.1**, public remote
 https://github.com/NyxeI/squawk. Releases: **v0.1** (MVP + flight routes) and **v0.2.0**
 (privacy & hardening, merged from branch `hardening`), **v0.3.0** (radar view, Windows support), **v0.3.1** (`squawk://` exact-path rule, found by Windows CI),
-**v0.4.0** (more aircraft details, altitude-coloured trail, optional photos), **v0.5.0** (field explanations on hover, recent trace + smoothed trail), **v0.6.0** (Overwatch, squawk meanings per region).
+**v0.4.0** (more aircraft details, altitude-coloured trail, optional photos), **v0.5.0** (field explanations on hover, recent trace + smoothed trail), **v0.6.0** (Overwatch, squawk meanings per region), **v0.6.1** (Overwatch inner circles + triggers).
 
 ## Where things stand
 
@@ -46,7 +46,7 @@ started. The user has run the app and said it "looks good already".
 - Seen in the screenshots: the squawk hover tooltip (`#tip`) from the earlier hover check stays
   visible after deselect when no mouseout happens. Only in the test; worth a look.
 
-## Overwatch circles + triggers (2026-12-04, after v0.6.0, committed on main, unreleased)
+## Overwatch circles + triggers (2026-12-04, released in v0.6.1)
 
 - User asked for several circles (limit 3–5, picked 5 = watch + 4 inner) and triggers.
   Decisions: triggers apply to the watch circle only; inner circles can take priority;
