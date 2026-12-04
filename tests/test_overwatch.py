@@ -49,6 +49,19 @@ def test_bridge_pin_validation():
                 '{"lat": "x", "lng": 8}', "[]"]:
         b.placeOverwatch(bad)
     assert got == [(50.0, 8.5), (10.0, 10.0)]
+    sel = []
+    b.selected.connect(lambda h, auto: sel.append((h, auto)))
+    b.select("3c6444")
+    b.overwatchSelect("3c6444")
+    b.overwatchSelect("<img>")
+    assert sel == [("3c6444", False), ("3c6444", True)]
+
+
+def test_overwatch_history_off_by_default(tmp_path):
+    s = _settings(tmp_path)
+    assert s.overwatch_history is False
+    s.overwatch_history = True
+    assert _settings(tmp_path).overwatch_history is True
 
 
 def test_fetch_area_follows_blurred_pin_not_view():

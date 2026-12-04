@@ -172,6 +172,10 @@ class SettingsDialog(QDialog):
         self.ow_zoom = QSpinBox(minimum=8, maximum=15)
         self.ow_zoom.setValue(settings.overwatch_zoom)
         form.addRow("Tracking zoom", self.ow_zoom)
+        self.ow_history = QCheckBox("Load flight history for the tracked aircraft "
+                                    "(2 adsb.lol requests per new aircraft)")
+        self.ow_history.setChecked(settings.overwatch_history)
+        form.addRow(self.ow_history)
         self.ow_clear = QCheckBox("Clear the pin")
         self.ow_clear.setEnabled(settings.overwatch_pin is not None)
         form.addRow(self.ow_clear)
@@ -574,6 +578,7 @@ class MainWindow(QMainWindow):
             self.settings.range_rings = dlg.rings.isChecked()
             self.settings.overwatch_radius = dlg.ow_radius.value()
             self.settings.overwatch_zoom = dlg.ow_zoom.value()
+            self.settings.overwatch_history = dlg.ow_history.isChecked()
             if dlg.ow_clear.isChecked():
                 self.settings.overwatch_pin = None
             self._apply_display()
@@ -587,7 +592,7 @@ class MainWindow(QMainWindow):
     # ------------------------------------------------------------ flight history
     HISTORY_TTL_S = 300
 
-    def _on_selected(self, hex_: str):
+    def _on_selected(self, hex_: str, auto: bool = False):
         if not hex_:
             return
         self._lookup_route(hex_)
@@ -595,6 +600,9 @@ class MainWindow(QMainWindow):
         cached = self.history.get(hex_)
         if cached and time.monotonic() - cached[0] < self.HISTORY_TTL_S:
             self._send_history(hex_, cached[1], None)
+            return
+        if auto and not self.settings.overwatch_history:  # saves 2 adsb.lol requests per lock-on
+            self.js(f"App.setHistory({json.dumps(hex_)}, {{\"off\": true}})")
             return
         self.js(f"App.setHistory({json.dumps(hex_)}, {{\"loading\": true}})")
         src, gen = self.source, self.gen

@@ -209,7 +209,7 @@ def test_bridge_validation(qapp_or_skip):
     from squawk.bridge import Bridge
     b = Bridge()
     got = {"sel": [], "q": [], "view": []}
-    b.selected.connect(got["sel"].append)
+    b.selected.connect(lambda h, _auto: got["sel"].append(h))
     b.searchRequested.connect(got["q"].append)
     b.viewChanged.connect(got["view"].append)
     for h in ["3c6444", "~2a0b1c", ""]:

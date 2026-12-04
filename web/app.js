@@ -245,7 +245,7 @@ const App = (() => {
   }
 
   // ------------------------------------------------------------ selection / details
-  function select(hex) {
+  function select(hex, byOverwatch) {
     if (selected === hex) return;
     deselect(true);
     const e = store.get(hex);
@@ -259,7 +259,8 @@ const App = (() => {
     $("alt-legend").hidden = isRadar();
     showPhoto(e);
     showDetails();
-    if (bridge) bridge.select(hex);
+    if (bridge && byOverwatch) bridge.overwatchSelect(hex);
+    else if (bridge) bridge.select(hex);
   }
 
   function deselect(silent) {
@@ -284,6 +285,7 @@ const App = (() => {
     const e = store.get(hex);
     if (!e) return;
     if (h.loading) e.history = {state: "loading"};
+    else if (h.off) e.history = {state: "off", pts: []};
     else if (h.error) e.history = {state: "error", error: h.error};
     else {
       // keep only what happened before our own trail starts; thin out very long flights
@@ -351,6 +353,7 @@ const App = (() => {
     const h = e.history;
     if (!h || h.state === "loading") return "loading…";
     if (h.state === "error") return `not available (${h.error})`;
+    if (h.state === "off") return "only since this session (Overwatch doesn't load history)";
     const start = h.start != null ? h.start : e.since;
     const mins = Math.max(0, Math.round((Date.now() / 1000 - start) / 60));
     const t = new Date(start * 1000).toLocaleTimeString([], {hour: "2-digit", minute: "2-digit"});
@@ -729,7 +732,7 @@ const App = (() => {
         ow.target = t.d.hex;
         ow.standby = false;
         map.setView(pos, ow.zoom);
-        select(t.d.hex);
+        select(t.d.hex, true);
       } else map.panTo(pos);
       st.textContent = `Overwatch · tracking ${label(t.d)} · ${fmt(dist(t) / NM)} nm from pin`;
     } else {

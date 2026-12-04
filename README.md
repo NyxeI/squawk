@@ -39,7 +39,9 @@ ADS-B data and needs no API keys.
   is empty it shows a standby view of the whole area. As soon as an aircraft enters, it zooms
   in on the closest one, keeps it centred and opens its details; it stays on that aircraft
   until it leaves the circle, then takes the next closest or goes back to standby. To look
-  around freely, switch Overwatch off. The pin is stored only in your settings file; servers
+  around freely, switch Overwatch off. By default Overwatch doesn't load the flight history
+  of the aircraft it picks (each one would cost 2 of adsb.lol's 500 daily requests); switch
+  it on in Settings, or click the aircraft yourself. The pin is stored only in your settings file; servers
   see the same blurred area as for normal browsing.
 - Source selector, refresh interval, and the last map view are remembered between launches.
 

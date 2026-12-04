@@ -24,7 +24,7 @@ def _finite(x) -> float:
 class Bridge(QObject):
     jsReady = Signal()
     viewChanged = Signal(dict)  # {lat, lon, zoom, radius_nm, bbox:[s,w,n,e], capped}
-    selected = Signal(str)  # hex, "" when deselected
+    selected = Signal(str, bool)  # hex ("" when deselected), picked by Overwatch
     searchRequested = Signal(str)
     statsChanged = Signal(int)  # aircraft currently on the map
     overwatchPinned = Signal(float, float)  # lat, lon of a right-click on the map
@@ -64,10 +64,17 @@ class Bridge(QObject):
 
     @Slot(str)
     def select(self, hex_: str):
+        self._select(hex_, False)
+
+    @Slot(str)
+    def overwatchSelect(self, hex_: str):
+        self._select(hex_, True)
+
+    def _select(self, hex_: str, auto: bool):
         if hex_ == "" or HEX_RE.match(hex_ or ""):
-            self.selected.emit(hex_)
+            self.selected.emit(hex_, auto)
         else:
-            log.warning("ignoring bad select %r", hex_[:20])
+            log.warning("ignoring bad select %r", (hex_ or "")[:20])
 
     @Slot(str)
     def search(self, query: str):

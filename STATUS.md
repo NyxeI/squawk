@@ -35,6 +35,10 @@ started. The user has run the app and said it "looks good already".
   aircraft, keep it centred, show details. User picked the name "Overwatch".
 - Right-click places the pin, `Ctrl+O` toggles, Settings: radius 1–250 nm (25), tracking
   zoom 8–15 (11), "Clear the pin". Target is sticky while inside the circle.
+- History for Overwatch picks is a setting (`overwatch/history`, default off): each lock-on
+  would cost 2 adsb.lol requests, ~300–600/day in medium traffic. Manual clicks and cached
+  history (5 min) still load as before. Bridge: `selected(hex, by_overwatch)`, new slot
+  `overwatchSelect`.
 - Left out on purpose: several pins, sound/desktop alerts, filters (altitude/type/airborne),
   auto-off when dragging the map (the mode recentres on every update).
 - `pytest` 101 passed (new `tests/test_overwatch.py`); `ui_checks interaction` all pass incl.

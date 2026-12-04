@@ -228,6 +228,15 @@ class Settings:
         self.q.setValue("overwatch/zoom", max(8, min(15, int(v))))
 
     @property
+    def overwatch_history(self) -> bool:
+        """Load flight history (2 adsb.lol requests) when Overwatch picks an aircraft."""
+        return self.q.value("overwatch/history", False, bool)
+
+    @overwatch_history.setter
+    def overwatch_history(self, v: bool):
+        self.q.setValue("overwatch/history", bool(v))
+
+    @property
     def overwatch(self) -> dict:
         """What the page needs: passed to App.setOverwatch. on is False without a pin."""
         pin = self.overwatch_pin

@@ -202,7 +202,8 @@ if mode == "interaction":
 
     # Overwatch: pin on an aircraft -> lock-on; pin over empty ocean -> standby; off -> gone
     def ow_pin_on_aircraft():
-        a = next(a for a in w.known.values() if not a.get("on_ground") and not a.get("emergency"))
+        a = next(a for h, a in w.known.items() if not a.get("on_ground") and not a.get("emergency")
+                 and h not in w.history)  # cached history would be shown for free
         w._on_overwatch_pinned(a["lat"], a["lon"])
         w.ow_action.setChecked(True)
     at(35, ow_pin_on_aircraft)
@@ -219,6 +220,10 @@ if mode == "interaction":
         check("overwatch locks on: selected, tracking zoom, centred",
               s["target"] and s["sel"] == s["target"] and s["zoom"] == 11 and s["off"] < 20
               and "tracking" in (s["status"] or ""), s), shot("4-overwatch-tracking"))))
+    at(37.5, lambda: js("""const r = {}; for (const tr of document.querySelectorAll('#p-fields tr:not(.sec)'))
+                              r[tr.cells[0].textContent] = tr.cells[1].textContent; return r['Flight path'];""",
+                        lambda fp: check("overwatch skips history by default (and loads none)",
+                                         "Overwatch doesn't load history" in (fp or ""), fp)))
     at(44, lambda: js(OW_STATE, lambda s: check("overwatch keeps it centred after polls",
                                                 s["target"] and s["off"] < 20, s)))
     at(44.5, lambda: w._on_overwatch_pinned(0.0, -30.0))  # mid-Atlantic, no mock traffic
