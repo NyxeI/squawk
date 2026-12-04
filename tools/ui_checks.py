@@ -199,7 +199,39 @@ if mode == "interaction":
                                           s["notice"]), shot("3-zoomed-out"))))
     at(34, lambda: check("view radius capped at 250", w.view["radius_nm"] <= 250 and w.view["capped"],
                          w.view))
-    END = 35
+
+    # Overwatch: pin on an aircraft -> lock-on; pin over empty ocean -> standby; off -> gone
+    def ow_pin_on_aircraft():
+        a = next(a for a in w.known.values() if not a.get("on_ground") and not a.get("emergency"))
+        w._on_overwatch_pinned(a["lat"], a["lon"])
+        w.ow_action.setChecked(True)
+    at(35, ow_pin_on_aircraft)
+    OW_STATE = """const d = App._debug(), m = d.map, st = document.getElementById('ow-status');
+                  const e = d.ow.target && d.store.get(d.ow.target);
+                  const off = e ? m.latLngToContainerPoint([e.d.lat, e.d.lon])
+                                   .distanceTo(m.latLngToContainerPoint(m.getCenter())) : null;
+                  return {target: d.ow.target, sel: App.stats().selected, zoom: m.getZoom(), off,
+                          standby: d.ow.standby, status: st.hidden ? null : st.textContent,
+                          layers: d.owLayer.getLayers().length,
+                          circleInView: d.owLayer.getLayers().length > 0 &&
+                            m.getBounds().contains(d.owLayer.getLayers()[0].getBounds())};"""
+    at(37, lambda: js(OW_STATE, lambda s: (
+        check("overwatch locks on: selected, tracking zoom, centred",
+              s["target"] and s["sel"] == s["target"] and s["zoom"] == 11 and s["off"] < 20
+              and "tracking" in (s["status"] or ""), s), shot("4-overwatch-tracking"))))
+    at(44, lambda: js(OW_STATE, lambda s: check("overwatch keeps it centred after polls",
+                                                s["target"] and s["off"] < 20, s)))
+    at(44.5, lambda: w._on_overwatch_pinned(0.0, -30.0))  # mid-Atlantic, no mock traffic
+    at(46, lambda: js(OW_STATE, lambda s: (
+        check("empty circle -> standby view, nothing selected",
+              s["target"] is None and s["sel"] is None and s["standby"] and s["circleInView"]
+              and "standby" in (s["status"] or ""), s), shot("4b-overwatch-standby"))))
+    at(46.5, lambda: w.radar_action.setChecked(True))
+    at(47.5, lambda: (shot("4c-overwatch-standby-radar"), w.radar_action.setChecked(False)))
+    at(48, lambda: w.ow_action.setChecked(False))
+    at(49, lambda: js(OW_STATE, lambda s: check("overwatch off: status hidden",
+                                                s["status"] is None and s["target"] is None, s)))
+    END = 50
 
 # ------------------------------------------------------------------ outage (8 s .. 45 s)
 elif mode == "outage":

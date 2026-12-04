@@ -29,6 +29,19 @@ started. The user has run the app and said it "looks good already".
 | **Windows support** next to Linux: `install.ps1`, Start menu `.ico`, taskbar ID, no chmod on Windows, `SQUAWK_PROFILE_DIR`, Windows-path refusal in `squawk://`, `.gitattributes`, CI matrix Linux + Windows, README platform table | done 2026-12-03, released in v0.3.0, **not yet run on Windows** |
 | **Privacy & hardening** (branch `hardening`): blurred area queries, UA without URL, proxy (fail closed), no cookies/storage/permissions, `squawk://` page without file access, CSP, HTTPS-only/no redirects/20 MB cap, input caps, keyring secrets, remember-position toggle, SECURITY.md | done 2026-12-03, released in v0.2.0 |
 
+## Overwatch (branch `feature/overwatch`, 2026-12-04, unmerged)
+
+- User asked for a pin + radius mode: standby view when empty, lock on to the closest
+  aircraft, keep it centred, show details. User picked the name "Overwatch".
+- Right-click places the pin, `Ctrl+O` toggles, Settings: radius 1–250 nm (25), tracking
+  zoom 8–15 (11), "Clear the pin". Target is sticky while inside the circle.
+- Left out on purpose: several pins, sound/desktop alerts, filters (altitude/type/airborne),
+  auto-off when dragging the map (the mode recentres on every update).
+- `pytest` 101 passed (new `tests/test_overwatch.py`); `ui_checks interaction` all pass incl.
+  the 4 new Overwatch checks (lock-on, centred after polls, standby, off). Not tried live yet.
+- Seen in the screenshots: the squawk hover tooltip (`#tip`) from the earlier hover check stays
+  visible after deselect when no mouseout happens. Only in the test; worth a look.
+
 ## Verified (2026-12-04, squawk meanings per region, unreleased)
 
 - Hovering the squawk shows what the code means where the aircraft is: UK codes from NATS

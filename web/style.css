@@ -34,6 +34,10 @@ body { font: 13px/1.35 system-ui, "Noto Sans", "DejaVu Sans", sans-serif; color:
 #notice { top: 10px; }
 #toast { bottom: 36px; background: rgba(160, 30, 30, .92); }
 #notice.error { background: rgba(160, 30, 30, .92); }
+#ow-status { position: absolute; z-index: 1000; top: 84px; left: 10px; pointer-events: none;
+             background: rgba(29, 35, 43, .88); color: #fff; padding: 4px 10px; border-radius: 6px;
+             font-size: 12px; }
+.radar #ow-status { background: rgba(10, 20, 14, .9); color: #bfffd0; border: 1px solid #2e4a38; }
 
 /* ---- details panel: flat, black, white monospace text (same in both looks) ---- */
 @font-face { font-family: "JetBrains Mono"; font-weight: 400; font-display: swap;

@@ -37,6 +37,15 @@ WEB = ROOT / "web"
 ICON = ROOT / "packaging" / "squawk.svg"
 
 
+def area_query(view: dict, overwatch: dict):
+    """The blurred area to fetch: the Overwatch circle while it is on (the view then follows
+    one aircraft and would miss others entering the circle), otherwise the view."""
+    if overwatch["on"]:
+        lat, lon = overwatch["pin"]
+        return coarse_query(lat, lon, float(overwatch["radius_nm"]), view["bbox"])
+    return coarse_query(view["lat"], view["lon"], min(view["radius_nm"], 250.0), view["bbox"])
+
+
 # ---------------------------------------------------------------- background jobs
 class _JobSignals(QObject):
     done = Signal(object)
@@ -155,6 +164,21 @@ class SettingsDialog(QDialog):
         self.rings = QCheckBox("Range rings around the view centre (radar look)")
         self.rings.setChecked(settings.range_rings)
         form.addRow(self.rings)
+
+        form.addRow(QLabel("<b>Overwatch</b> (Ctrl+O; right-click the map to place the pin)"))
+        self.ow_radius = QSpinBox(suffix=" nm", minimum=1, maximum=250)
+        self.ow_radius.setValue(settings.overwatch_radius)
+        form.addRow("Watch radius", self.ow_radius)
+        self.ow_zoom = QSpinBox(minimum=8, maximum=15)
+        self.ow_zoom.setValue(settings.overwatch_zoom)
+        form.addRow("Tracking zoom", self.ow_zoom)
+        self.ow_clear = QCheckBox("Clear the pin")
+        self.ow_clear.setEnabled(settings.overwatch_pin is not None)
+        form.addRow(self.ow_clear)
+        ownote = QLabel("The pin is stored only on this computer; servers only see the usual "
+                        "blurred area around it.")
+        ownote.setWordWrap(True)
+        form.addRow(ownote)
 
         form.addRow(QLabel("<b>Privacy</b>"))
         self.proxy = QLineEdit(settings.proxy)
@@ -298,6 +322,13 @@ class MainWindow(QMainWindow):
         self.radar_action.setShortcut(QKeySequence("Ctrl+R"))
         self.radar_action.setToolTip("Switch between the map and the radar-scope look (Ctrl+R)")
         self.radar_action.toggled.connect(self._on_radar_toggled)
+        self.ow_action = tb.addAction("Overwatch")
+        self.ow_action.setCheckable(True)
+        self.ow_action.setChecked(self.settings.overwatch_on)
+        self.ow_action.setShortcut(QKeySequence("Ctrl+O"))
+        self.ow_action.setToolTip("Watch the circle around the pin and track the closest "
+                                  "aircraft in it (Ctrl+O). Right-click the map to place the pin.")
+        self.ow_action.toggled.connect(self._on_overwatch_toggled)
         tb.addAction("Settings…", self._open_settings)
 
         self.status_label = QLabel()
@@ -345,6 +376,7 @@ class MainWindow(QMainWindow):
         self.bridge.searchRequested.connect(self.search)
         self.bridge.statsChanged.connect(self._on_stats)
         self.bridge.selected.connect(self._on_selected)
+        self.bridge.overwatchPinned.connect(self._on_overwatch_pinned)
 
         self.webview = QWebEngineView(self)
         self.webview.setPage(self.page)
@@ -363,10 +395,13 @@ class MainWindow(QMainWindow):
         cfg = {'center': [lat, lon], 'zoom': zoom, 'version': __version__,
                'display': self.settings.display}
         self.js(f"App.init({json.dumps(cfg)})")
+        self._apply_overwatch()
 
     def _on_view_changed(self, v: dict):
-        self.view = v
+        first, self.view = self.view is None, v
         self.settings.view = (v["lat"], v["lon"], v["zoom"])
+        if self.settings.overwatch["on"] and not first:
+            return  # the fetch area is the pin's circle; following a plane must not refetch
         self.poll_timer.stop()
         self.request_fetch()
 
@@ -417,7 +452,7 @@ class MainWindow(QMainWindow):
         self.last_start = now
         v, src, gen = self.view, self.source, self.gen
         # servers only ever see a blurred area (grid cell), never the exact view
-        q = coarse_query(v["lat"], v["lon"], min(v["radius_nm"], 250.0), v["bbox"])
+        q = area_query(v, self.settings.overwatch)
         job = Job(lambda: src.fetch_area(*q))
         job.signals.done.connect(lambda r: self._on_fetch_done(gen, r))
         job.signals.failed.connect(lambda e: self._on_fetch_failed(gen, e))
@@ -504,6 +539,29 @@ class MainWindow(QMainWindow):
         self.settings.sync()
         self._apply_display()
 
+    def _apply_overwatch(self):
+        ow = self.settings.overwatch
+        self.ow_action.blockSignals(True)
+        self.ow_action.setChecked(self.settings.overwatch_on)  # stays on while waiting for a pin
+        self.ow_action.blockSignals(False)
+        self.js(f"App.setOverwatch({json.dumps(ow)})")
+
+    def _overwatch_changed(self):
+        self.settings.sync()
+        self._apply_overwatch()
+        self.poll_timer.stop()
+        self.request_fetch()  # the fetch area moved
+
+    def _on_overwatch_toggled(self, on: bool):
+        if on and self.settings.overwatch_pin is None:
+            self.js(f"App.toast({json.dumps('Right-click the map to place the Overwatch pin')})")
+        self.settings.overwatch_on = on
+        self._overwatch_changed()
+
+    def _on_overwatch_pinned(self, lat: float, lon: float):
+        self.settings.overwatch_pin = (lat, lon)
+        self._overwatch_changed()
+
     def _open_settings(self):
         dlg = SettingsDialog(self.settings, self)
         if dlg.exec() == QDialog.Accepted:
@@ -514,7 +572,12 @@ class MainWindow(QMainWindow):
             self.settings.style = dlg.style.currentData()
             self.settings.radar_background = dlg.background.currentData()
             self.settings.range_rings = dlg.rings.isChecked()
+            self.settings.overwatch_radius = dlg.ow_radius.value()
+            self.settings.overwatch_zoom = dlg.ow_zoom.value()
+            if dlg.ow_clear.isChecked():
+                self.settings.overwatch_pin = None
             self._apply_display()
+            self._apply_overwatch()
             if dlg.proxy_url() != self.settings.proxy:
                 self.settings.proxy = dlg.proxy_url()
                 self.statusBar().showMessage("Proxy change takes effect after a restart", 10000)

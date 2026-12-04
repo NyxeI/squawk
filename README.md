@@ -34,6 +34,13 @@ ADS-B data and needs no API keys.
   switch as you pan; beyond 800 nm from any centre there are none. In Settings you can choose a dimmed dark map or a
   black scope with only coastlines and borders (no map tiles are downloaded then), and turn
   the rings off. Everything else (panning, search, details, routes) works the same.
+- **Overwatch** (`Ctrl+O` or the toolbar button): right-click the map to place a pin, and
+  Squawk watches the circle around it (radius in Settings, default 25 nm). While the circle
+  is empty it shows a standby view of the whole area. As soon as an aircraft enters, it zooms
+  in on the closest one, keeps it centred and opens its details; it stays on that aircraft
+  until it leaves the circle, then takes the next closest or goes back to standby. To look
+  around freely, switch Overwatch off. The pin is stored only in your settings file; servers
+  see the same blurred area as for normal browsing.
 - Source selector, refresh interval, and the last map view are remembered between launches.
 
 ## Install
@@ -172,7 +179,7 @@ What Squawk sends, and to whom:
 
 | Recipient | When | What |
 |---|---|---|
-| The selected data source (adsb.fi, …) | every refresh | your IP address and a **blurred area**: the query center snaps to a 0.5° grid (~55 km) and the radius to 25 nm steps, so the server learns roughly which region you look at, not where you zoomed in |
+| The selected data source (adsb.fi, …) | every refresh | your IP address and a **blurred area**: the query center snaps to a 0.5° grid (~55 km) and the radius to 25 nm steps, so the server learns roughly which region you look at, not where you zoomed in. With Overwatch on, the area is the blurred circle around the pin instead of the view |
 | OpenStreetMap tile servers | when you pan or zoom (not in the black radar scope) | your IP address and the map tiles you view (tiles are cached on disk) |
 | adsb.lol / OpenSky | when you click an aircraft | which aircraft you selected (for its flight history) |
 | adsbdb.com | when you click an airliner | its callsign (for the route) |

@@ -15,6 +15,7 @@ const App = (() => {
   const DOTS = 5;           // radar history dots per aircraft
 
   let map = null, bridge = null, layer = null, trailLayer = null, routeLayer = null, tiles = null;
+  let owLayer = null;
   let trailCount = 0;  // points in the drawn trail, for tests
   let selected = null, lastSuccess = 0, debounce = null;
   let disp = {style: "map", background: "dark", rings: true};  // look, set by Python
@@ -75,6 +76,10 @@ const App = (() => {
     layer = L.layerGroup().addTo(map);
     trailLayer = L.layerGroup().addTo(map);
     routeLayer = L.layerGroup().addTo(map);
+    owLayer = L.layerGroup().addTo(map);
+    map.on("contextmenu", (ev) => {  // Python validates, stores and sends it back via setOverwatch
+      if (bridge) bridge.placeOverwatch(JSON.stringify({lat: ev.latlng.lat, lng: ev.latlng.lng}));
+    });
 
     map.on("moveend", () => { clearTimeout(debounce); debounce = setTimeout(sendView, 500); });
     const zoomClass = () => {
@@ -225,6 +230,7 @@ const App = (() => {
       }
     }
     if (selected && store.has(selected)) { drawTrail(); showDetails(); }
+    overwatchStep();
     Scope.redraw();
     if (bridge) bridge.stats(store.size);
   }
@@ -682,6 +688,62 @@ const App = (() => {
     panel.addEventListener("mouseleave", () => { tip.hidden = true; });
   }
 
+  // ------------------------------------------------------------ Overwatch
+  // A pin and a circle: the closest fresh aircraft inside gets selected and kept centred.
+  // The target stays while it is inside (no flip-flopping); empty circle = standby view.
+  // cfg from Python: {on, pin: [lat, lon] | null, radius_nm, zoom}
+  let ow = {on: false, pin: null, radius_nm: 25, zoom: 11, target: null, standby: false};
+
+  function setOverwatch(cfg) {
+    const moved = JSON.stringify([cfg.pin, cfg.radius_nm, cfg.on]) !== JSON.stringify([ow.pin, ow.radius_nm, ow.on]);
+    Object.assign(ow, cfg);
+    if (moved) {  // start over; drop the selection only if Overwatch made it
+      if (ow.target && ow.target === selected) deselect();
+      ow.target = null; ow.standby = false;
+    }
+    owLayer.clearLayers();
+    if (ow.pin) {
+      const style = isRadar() ? {color: "#6eff96"} : {color: "#d0306a"};
+      L.circle(ow.pin, {...style, radius: ow.radius_nm * NM, weight: 2, dashArray: "6 6", fill: false,
+                        interactive: false, opacity: ow.on ? 0.9 : 0.4}).addTo(owLayer);
+      L.circleMarker(ow.pin, {...style, radius: 6, weight: 2, fillColor: "#fff", fillOpacity: 1,
+                              interactive: false}).addTo(owLayer);
+    }
+    overwatchStep();
+  }
+
+  function overwatchStep() {
+    const st = $("ow-status");
+    if (!ow.on || !ow.pin || !map) { st.hidden = true; return; }
+    const pin = L.latLng(ow.pin), now = Date.now(), r = ow.radius_nm * NM;
+    const dist = (e) => now - e.lastSeen > STALE_AFTER_MS ? Infinity : map.distance(pin, [e.d.lat, e.d.lon]);
+    let t = ow.target && store.get(ow.target);
+    if (!t || dist(t) > r) {
+      t = null;
+      let best = r;
+      for (const e of store.values()) { const m = dist(e); if (m <= best) { best = m; t = e; } }
+    }
+    if (t) {
+      const pos = [t.d.lat, t.d.lon];
+      if (t.d.hex !== ow.target) {  // lock on
+        ow.target = t.d.hex;
+        ow.standby = false;
+        map.setView(pos, ow.zoom);
+        select(t.d.hex);
+      } else map.panTo(pos);
+      st.textContent = `Overwatch · tracking ${label(t.d)} · ${fmt(dist(t) / NM)} nm from pin`;
+    } else {
+      if (ow.target && ow.target === selected) deselect();
+      ow.target = null;
+      if (!ow.standby) {
+        ow.standby = true;
+        map.fitBounds(L.latLng(ow.pin).toBounds(2 * r).pad(0.25));
+      }
+      st.textContent = `Overwatch · standby · ${ow.radius_nm} nm`;
+    }
+    st.hidden = false;
+  }
+
   // ------------------------------------------------------------ messages
   function setError(msg) {
     const n = $("notice");
@@ -739,6 +801,7 @@ const App = (() => {
       e.el.classList.toggle("stale", Date.now() - e.lastSeen > STALE_AFTER_MS);
     }
     if (selected) { drawTrail(); drawRoute(); $("alt-legend").hidden = radar; }
+    if (owLayer) setOverwatch({});  // recolour the pin
     Scope.redraw();
   }
 
@@ -978,5 +1041,6 @@ const App = (() => {
 
   // _debug is for automated tests only (tests/ and manual profiling).
   return {init, update, focus, select, deselect, setError, toast, stats, setHistory, setRoute, setPhoto,
-          setStyle, _debug: () => ({map, store, trailLayer, trailCount, routeLayer, tiles, disp, Scope, squawkInfo})};
+          setStyle, setOverwatch,
+          _debug: () => ({map, store, trailLayer, trailCount, routeLayer, tiles, disp, Scope, squawkInfo, ow, owLayer})};
 })();

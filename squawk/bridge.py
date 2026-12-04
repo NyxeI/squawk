@@ -27,6 +27,7 @@ class Bridge(QObject):
     selected = Signal(str)  # hex, "" when deselected
     searchRequested = Signal(str)
     statsChanged = Signal(int)  # aircraft currently on the map
+    overwatchPinned = Signal(float, float)  # lat, lon of a right-click on the map
 
     @Slot()
     def ready(self):
@@ -47,6 +48,19 @@ class Bridge(QObject):
             log.warning("bad view payload %r: %s", payload, e)
             return
         self.viewChanged.emit(v)
+
+    @Slot(str)
+    def placeOverwatch(self, payload: str):
+        try:
+            p = json.loads(payload)
+            lat, lon = _finite(p["lat"]), _finite(p["lng"])
+            lon = (lon + 540.0) % 360.0 - 180.0  # wrap after worldCopyJump
+            if not -90 <= lat <= 90:
+                raise ValueError("out of range")
+        except (ValueError, KeyError, TypeError, OverflowError) as e:
+            log.warning("bad overwatch pin %r: %s", str(payload)[:80], e)
+            return
+        self.overwatchPinned.emit(lat, lon)
 
     @Slot(str)
     def select(self, hex_: str):

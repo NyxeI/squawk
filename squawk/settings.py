@@ -183,6 +183,57 @@ class Settings:
         return {"style": self.style, "background": self.radar_background,
                 "rings": self.range_rings}
 
+    # ------------------------------------------------------------ Overwatch
+    # Pin + radius: the closest aircraft inside the circle gets tracked. The exact pin stays in
+    # this file; area queries only ever use the blurred coarse_query() of it.
+    @property
+    def overwatch_on(self) -> bool:
+        return self.q.value("overwatch/enabled", False, bool)
+
+    @overwatch_on.setter
+    def overwatch_on(self, v: bool):
+        self.q.setValue("overwatch/enabled", bool(v))
+
+    @property
+    def overwatch_pin(self) -> tuple[float, float] | None:
+        lat = self._get("overwatch/lat", None, float)
+        lon = self._get("overwatch/lon", None, float)
+        if lat is None or lon is None or not (-90 <= lat <= 90 and -180 <= lon <= 180):
+            return None
+        return lat, lon
+
+    @overwatch_pin.setter
+    def overwatch_pin(self, v):
+        if v is None:
+            self.q.remove("overwatch/lat")
+            self.q.remove("overwatch/lon")
+        else:
+            self.q.setValue("overwatch/lat", float(v[0]))
+            self.q.setValue("overwatch/lon", float(v[1]))
+
+    @property
+    def overwatch_radius(self) -> int:
+        return max(1, min(250, self._get("overwatch/radius_nm", 25, int)))
+
+    @overwatch_radius.setter
+    def overwatch_radius(self, v: int):
+        self.q.setValue("overwatch/radius_nm", max(1, min(250, int(v))))
+
+    @property
+    def overwatch_zoom(self) -> int:
+        return max(8, min(15, self._get("overwatch/zoom", 11, int)))
+
+    @overwatch_zoom.setter
+    def overwatch_zoom(self, v: int):
+        self.q.setValue("overwatch/zoom", max(8, min(15, int(v))))
+
+    @property
+    def overwatch(self) -> dict:
+        """What the page needs: passed to App.setOverwatch. on is False without a pin."""
+        pin = self.overwatch_pin
+        return {"on": self.overwatch_on and pin is not None, "pin": pin,
+                "radius_nm": self.overwatch_radius, "zoom": self.overwatch_zoom}
+
     # Reserved for Phase 2 (unit toggle, themes); stored so the format stays stable.
     @property
     def units(self) -> str:
