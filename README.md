@@ -12,7 +12,10 @@ ADS-B data and needs no API keys.
   outside temperature) and position (incl. whether it came from ADS-B or MLAT). Values are
   shown in dual units. What's available depends on the source and the aircraft's
   transponder; OpenSky sends no aircraft type, speeds or weather. Hover a field (dotted
-  label) or a badge for a short explanation, e.g. what the squawk code means.
+  label) or a badge for a short explanation. The squawk explanation looks the code up for the
+  region the aircraft is in (UK, Germany, Europe-wide, USA): for example, which country
+  assigns it, or that it is an air ambulance or a firefighting code. The region comes from the
+  nearest area control centre, so close to a border it can show the neighbour's meaning.
 - The flight path of the selected aircraft since takeoff, colored by altitude with the same
   scale as the icons (legend at the bottom left). It is loaded when you click the aircraft
   and then extended with every update.
@@ -149,6 +152,11 @@ Map tiles © [OpenStreetMap](https://www.openstreetmap.org/copyright) contributo
 Leaflet © Vladimir Agafonkin (BSD-2-Clause, see `web/leaflet/LICENSE`).
 Coastlines and borders of the black radar scope: Made with [Natural Earth](https://www.naturalearthdata.com/)
 (1:50m, public domain), converted by `tools/make_coast.py` into `web/data/coast.js`.
+Squawk code meanings (`web/data/squawk.js`, built by `tools/make_squawk.py`, condensed and
+reworded): Europe from the EUROCONTROL *SSR Code Allocation List for the ICAO EUR Region*
+(CAL), UK from the NATS *UK SSR Code Allocation List* digital dataset, USA from FAA Order
+JO 7110.66H (National Beacon Code Allocation Plan), Germany from the DFS *AIP VFR* (ENR 1-19).
+Not for operational use: allocations change, and the source versions are listed in the file.
 JetBrains Mono © The JetBrains Mono Project Authors, SIL Open Font License 1.1
 (`web/fonts/OFL.txt`), bundled for the details panel and radar labels.
 Flight routes via [adsbdb](https://github.com/mrjackwills/adsbdb). The route data is the work

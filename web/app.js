@@ -373,6 +373,16 @@ const App = (() => {
     return 2 * 3440.065 * Math.asin(Math.min(1, Math.sqrt(h)));
   }
 
+  // Nearest area control centre (web/data/acc.js) within maxNm: {name, lat, lon, prefix, nm} or null.
+  function nearestAcc(c, maxNm) {
+    let best = null;
+    for (const [name, lat, lon, prefix] of window.SQUAWK_ACC || []) {
+      const nm = distNm(c, {lat, lon});
+      if (!best || nm < best.nm) best = {name, lat, lon, prefix, nm};
+    }
+    return best && best.nm <= maxNm ? best : null;
+  }
+
   // Points along the great circle a -> b, longitudes unwrapped so the line never jumps 360°.
   function greatCircle(a, b) {
     const p1 = rad(a.lat), l1 = rad(a.lon), p2 = rad(b.lat), l2 = rad(b.lon);
@@ -516,6 +526,48 @@ const App = (() => {
     "7004": "Some European countries: aerobatics or display flying.",
   };
   const SQUAWK_ASSIGNED = "Transponder code assigned by air traffic control so controllers can pick this flight out on radar.";
+  // Region for the code tables = country of the nearest control centre. shortcut: wrong near
+  // borders; upgrade to FIR polygons if that confuses users.
+  const SQUAWK_REGION_NM = 400;
+
+  // What d.squawk means where the aircraft is, from web/data/squawk.js (tools/make_squawk.py).
+  function squawkInfo(d) {
+    const c = d.squawk, db = window.SQUAWK_CODES;
+    if (!c || !/^[0-7]{4}$/.test(c)) return null;
+    const lines = SQUAWK_HELP[c] ? [SQUAWK_HELP[c]] : [];
+    const acc = db ? nearestAcc(d, SQUAWK_REGION_NM) : null, p = acc ? acc.prefix : "";
+    const hit = (rows) => rows.filter((r) => r[0] <= c && c <= r[1]);
+    const name = (u) => db.names[u] || (db.names[u.slice(0, 2)] ? `${db.names[u.slice(0, 2)]} (${u})` : u);
+    const names = (us) => {
+      const n = [...new Set(us.split(" ").filter(Boolean).map(name))];
+      return n.length > 4 ? `${n.slice(0, 4).join(", ")} and ${n.length - 4} more` : n.join(", ");
+    };
+    const local = [];
+    if (p === "K") local.push(...hit(db.us).slice(0, 1).map((r) => `USA: ${r[2]}`));
+    else if (p && p !== "C") {
+      if (p === "EG") local.push(...hit(db.uk).slice(0, 2).map((r) => `UK: ${r[2]}`));
+      if (p === "ED" || p === "EDYY") local.push(...hit(db.de).map((r) => `Germany: ${r[2]}`));
+      if (!(p === "EG" && local.length)) {
+        for (const [, , pa, units, ar, by, use, remark] of hit(db.eu)) {
+          const here = units.split(" ").filter((u) => u.startsWith(p) || p.startsWith(u)).join(" ");
+          if (!here) continue;
+          let t = ar === "R" ? `assigned by ${by.includes(" ") ? "one of " : ""}${names(by) || "another country"}; the flight keeps it in ${names(here)}.`
+            : pa === "CCAMS" ? `assigned centrally by EUROCONTROL (CCAMS) for flights in ${names(here)}.`
+            : `${names(here)} assigns this code${use ? ` (${use})` : ""}.`;
+          if (remark) t += ` ${remark}.`;
+          t = `Europe: ${t}`;
+          if (!local.includes(t) && local.length < 3) local.push(t);
+        }
+        if (!local.length) {
+          const owners = hit(db.eu).filter((r) => r[4] === "A").map((r) => r[3]).join(" ");
+          if (owners) local.push(`Europe: this code block belongs to ${names(owners)}; which one applies depends on where the flight is.`);
+        }
+      }
+    }
+    if (local.length) lines.push(...local, `(Region from the nearest control centre: ${acc.name}.)`);
+    if (!lines.length || (!SQUAWK_HELP[c] && !local.length)) lines.push(SQUAWK_ASSIGNED);
+    return lines.join("\n");
+  }
   const POS_HELP = {
     "ADS-B": "The aircraft broadcasts its own GPS position.",
     "ADS-R": "ADS-B position relayed by a ground station (US, from the 978 MHz UAT link).",
@@ -591,7 +643,7 @@ const App = (() => {
       [SECTION, "Flight"],
       ["Callsign", d.callsign || dash],
       ...routeRows(e),
-      ["Squawk", sq, d.squawk ? SQUAWK_HELP[d.squawk] || SQUAWK_ASSIGNED : null],
+      ["Squawk", sq, squawkInfo(d)],
       [SECTION, "Now"],
       ["Altitude", alt],
       ["GPS altitude", air && d.alt_geom_ft != null ? ftm(d.alt_geom_ft) : null],
@@ -802,15 +854,6 @@ const App = (() => {
                              Math.cos(p1) * Math.sin(p2) - Math.sin(p1) * Math.cos(p2) * Math.cos(dl))) + 360) % 360;
     }
 
-    function nearestAcc(c) {
-      let best = null;
-      for (const [name, lat, lon] of window.SQUAWK_ACC || []) {
-        const nm = distNm(c, {lat, lon});
-        if (!best || nm < best.nm) best = {name, lat, lon, nm};
-      }
-      return best && best.nm <= ACC_MAX_NM ? best : null;
-    }
-
     // Where the polyline pts (canvas px) leaves the rectangle r = [x0, y0, x1, y1], or null.
     function exitPoint(pts, r) {
       const inside = ([x, y]) => x >= r[0] && x <= r[2] && y >= r[1] && y <= r[3];
@@ -829,7 +872,7 @@ const App = (() => {
 
     function drawRings(view, pad, z, px, py, b) {
       const c = map.getCenter(), cLon = ((c.lng + 540) % 360) - 180;
-      const acc = nearestAcc({lat: c.lat, lon: cLon});
+      const acc = nearestAcc({lat: c.lat, lon: cLon}, ACC_MAX_NM);
       centre = acc;
       ctx.font = "10px 'JetBrains Mono', monospace";
       ctx.fillStyle = "rgba(120, 220, 150, .6)";
@@ -935,5 +978,5 @@ const App = (() => {
 
   // _debug is for automated tests only (tests/ and manual profiling).
   return {init, update, focus, select, deselect, setError, toast, stats, setHistory, setRoute, setPhoto,
-          setStyle, _debug: () => ({map, store, trailLayer, trailCount, routeLayer, tiles, disp, Scope})};
+          setStyle, _debug: () => ({map, store, trailLayer, trailCount, routeLayer, tiles, disp, Scope, squawkInfo})};
 })();

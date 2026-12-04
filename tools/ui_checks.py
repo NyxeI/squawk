@@ -132,6 +132,17 @@ if mode == "interaction":
                         lambda r: (check("squawk hover explanation shown",
                                          r["want"] and r["shown"] and r["text"] == r["want"], r),
                                    QTimer.singleShot(300, lambda: shot("1c-tip")))))
+    at(8.27, lambda: js("""const f = App._debug().squawkInfo;
+                           return {uk: f({squawk: '0003', lat: 51.1, lon: -0.4}),
+                                   us: f({squawk: '1255', lat: 34.1, lon: -118.2}),
+                                   de: f({squawk: '4404', lat: 49.5, lon: 11.1}),
+                                   emerg: f({squawk: '7700', lat: 50, lon: 8.6}),
+                                   far: f({squawk: '3412', lat: 35, lon: 140})};""",
+                        lambda r: check("squawk meaning depends on region",
+                                        "Surrey" in r["uk"] and "Firefighting" in r["us"]
+                                        and "Nürnberg" in r["de"] and "Germany assigns" in r["de"]
+                                        and r["emerg"].startswith("General emergency")
+                                        and "assigned by air traffic control" in r["far"], r)))
     def photo_check(r):
         from squawk.sources.photos import MockPhotos
         want = MockPhotos().fetch(ctx["hex"])

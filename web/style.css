@@ -96,8 +96,9 @@ body { font: 13px/1.35 system-ui, "Noto Sans", "DejaVu Sans", sans-serif; color:
 #p-fields tr[data-tip] th, #p-badges [data-tip] { cursor: help; }
 #p-fields tr[data-tip] th { text-decoration: underline dotted rgba(255, 255, 255, .5); text-underline-offset: 3px; }
 #tip {
-  position: absolute; z-index: 1100; max-width: 260px; padding: 6px 9px; pointer-events: none;
+  position: absolute; z-index: 1100; max-width: 320px; padding: 6px 9px; pointer-events: none;
   background: #0b0c0d; color: #fff; border: 1px solid #3a3d40; font: 11.5px/1.45 "JetBrains Mono", monospace;
+  white-space: pre-line;
 }
 #tip[hidden] { display: none; }
 

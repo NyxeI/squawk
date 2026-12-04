@@ -29,6 +29,22 @@ started. The user has run the app and said it "looks good already".
 | **Windows support** next to Linux: `install.ps1`, Start menu `.ico`, taskbar ID, no chmod on Windows, `SQUAWK_PROFILE_DIR`, Windows-path refusal in `squawk://`, `.gitattributes`, CI matrix Linux + Windows, README platform table | done 2026-12-03, released in v0.3.0, **not yet run on Windows** |
 | **Privacy & hardening** (branch `hardening`): blurred area queries, UA without URL, proxy (fail closed), no cookies/storage/permissions, `squawk://` page without file access, CSP, HTTPS-only/no redirects/20 MB cap, input caps, keyring secrets, remember-position toggle, SECURITY.md | done 2026-12-03, released in v0.2.0 |
 
+## Verified (2026-12-04, squawk meanings per region, unreleased)
+
+- Hovering the squawk shows what the code means where the aircraft is: UK codes from NATS
+  (effective 2026-10-29), Europe-wide allocations from EUROCONTROL CAL v4.13 (2026-03-04: which
+  country/centre assigns it, or which keeps it), US from FAA JO 7110.66H, Germany's TMZ listening
+  squawks from AIP VFR ENR 1-19 (19 MAR 2026). Region = ICAO prefix of the nearest ACC within
+  400 nm (`acc.js` 4th field). Known limit: near borders it can pick the neighbour (Helsinki →
+  Tallinn). Canada and the rest of the world: only the generic text.
+- User decided (2026-12-04) to bundle the data condensed/reworded; EUROCONTROL publishes no
+  reuse terms for the CAL, NATS allows "materially transformed" use. Sources aren't committed.
+- The NATS zip's `.sha256` did not match its `.xlsx` (2026-10-29 edition); content looked sane.
+- Germany publishes no full code list; only 7000 and the TMZ listening squawks are in the AIP.
+- `pytest` 97 passed (new `tests/test_squawk_codes.py`, invented rows); `ui_checks interaction`
+  all pass incl. "squawk meaning depends on region".
+- Next CAL/NATS editions: re-run `tools/make_squawk.py` (NATS next edition 2026-12-24).
+
 ## Verified (2026-12-04, field explanations, v0.5.0)
 
 - Hovering a details row or badge shows a plain-English explanation: squawk (7500/7600/7700,
