@@ -13,7 +13,7 @@ python -m squawk --mock          # offline simulated traffic (--mock-count N, --
 python -m pytest -q              # 104 tests incl. offscreen smoke test (~8 s)
 
 # end-to-end UI checks, offscreen, with throwaway settings
-# (modes: interaction | radar | outage | perf | perf-radar | security | live SRC; perf-radar
+# (modes: interaction | radar | round | outage | perf | perf-radar | security | live SRC; perf-radar
 # reads RADAR_BG=dark|black). Isolate the cache too, or tiles
 # come from (and go into) the real ~/.cache/Squawk. SQUAWK_PROFILE_DIR isolates settings,
 # web profile and tile cache on Linux and Windows; XDG_* catch the rest on Linux.

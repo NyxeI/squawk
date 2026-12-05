@@ -171,6 +171,15 @@ class Settings:
         self.q.setValue("display/range_rings", bool(v))
 
     @property
+    def round_screen(self) -> bool:
+        """Round display: no toolbar/status bar, everything inside the inscribed circle."""
+        return self.q.value("display/round", False, bool)
+
+    @round_screen.setter
+    def round_screen(self, v: bool):
+        self.q.setValue("display/round", bool(v))
+
+    @property
     def photo_source(self) -> str:
         """Aircraft photos: "off" (default; a lookup names the selected aircraft to the
         provider), "airport-data" or "planespotters"."""
@@ -187,7 +196,7 @@ class Settings:
     def display(self) -> dict:
         """What the page needs: passed to App.init / App.setStyle."""
         return {"style": self.style, "background": self.radar_background,
-                "rings": self.range_rings}
+                "rings": self.range_rings, "round": self.round_screen}
 
     # ------------------------------------------------------------ Overwatch
     # Pin + radius: the closest aircraft inside the circle gets tracked. The exact pin stays in

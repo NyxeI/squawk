@@ -178,3 +178,49 @@ body { font: 13px/1.35 system-ui, "Noto Sans", "DejaVu Sans", sans-serif; color:
   border: 2px dashed #d0306a; border-radius: 50%; transform: translate(-50%, -50%); pointer-events: none;
 }
 .radar .ac.ow-in::after { border-color: #6eff96; width: 26px; height: 26px; }
+
+/* ================================================================ round screen (body.round)
+   Square window, round glass: everything stays inside the inscribed circle. Sizes in vmin so
+   it scales with the screen; the panel's corners are checked in tools/ui_checks.py. */
+#round-menu { display: none; }
+.round #round-menu {
+  display: block; position: absolute; z-index: 1001; top: 2vmin; left: 50%; transform: translateX(-50%);
+  width: 46px; height: 46px; border-radius: 50%; border: 1px solid #3a3d40; cursor: pointer;
+  background: rgba(11, 12, 13, .85); color: #fff; font: 22px/1 "DejaVu Sans", sans-serif;
+}
+.radar #round-menu { border-color: #2e4a38; color: #bfffd0; }
+.round #ow-status { top: calc(2vmin + 54px); left: 50%; transform: translateX(-50%);
+                    max-width: 56vmin; text-align: center; }
+.round #notice { top: calc(2vmin + 90px); max-width: 60vmin; text-align: center; }
+.round #toast { bottom: auto; top: calc(2vmin + 130px); max-width: 60vmin; text-align: center; }
+.round #alt-legend { display: none; }  /* no room left beside the panel */
+/* zoom buttons: middle of the left edge, touch-sized */
+.round .leaflet-top.leaflet-left { top: 50%; transform: translateY(-50%); left: 1vmin; }
+.round .leaflet-bar a { width: 40px; height: 40px; line-height: 40px; font-size: 22px; }
+/* map credit: bottom centre (the bottom-right corner is outside the circle) */
+.round .leaflet-bottom.leaflet-right { right: 50%; transform: translateX(50%); bottom: 7vmin; }
+.round .leaflet-control-attribution { white-space: nowrap; background: rgba(11, 12, 13, .75); color: #9aa1a8; }
+.round .leaflet-control-attribution a { color: #cfd6dc; }
+/* details panel: a solid band over the bottom third. The band (#band) runs edge to edge and
+   the bezel cuts it off; the text sits in a centred column (#panel) that stays inside the circle
+   and scrolls. The selected aircraft is shown above the band (viewCentre in app.js). */
+#band { display: none; }
+.round #panel:not([hidden]) + #band {
+  display: block; position: absolute; z-index: 999; left: 0; right: 0; top: 64%; bottom: 0;
+  background: #0b0c0d; border-top: 2px solid #3a3d40; box-shadow: 0 -4px 14px rgba(0, 0, 0, .45);
+}
+.radar #band { border-top-color: #2e4a38; background: #070b09; }
+.round #panel { top: calc(64% + 2px); bottom: 11vmin; left: 50%; right: auto; width: 58vmin;
+                max-height: none; transform: translateX(-50%); border: none; background: none;
+                font-size: 13px; scrollbar-width: thin; scrollbar-color: #3a3d40 transparent; }
+.round #panel header { padding: 8px 4px 6px; justify-content: center; text-align: center;
+                       position: relative; }
+.round #panel header > div { flex: 1; }
+.round #panel-close { position: absolute; right: 0; top: 4px; font-size: 26px; padding: 0 6px; }
+.round #panel-toggle { display: none; }
+.round #p-route { text-align: center; }
+.round #p-badges { text-align: center; }
+.round #p-photo img { aspect-ratio: auto; height: 22vmin; }
+.round #p-fields th { padding-left: 4px; }
+.round #p-fields td { padding-right: 4px; }
+.round #tip { left: 50%; right: auto !important; transform: translateX(-50%); max-width: 55vmin; }

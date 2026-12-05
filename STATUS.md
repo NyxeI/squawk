@@ -1,6 +1,6 @@
 # Squawk — project status
 
-Last updated: **2026-12-05** (Raspberry Pi OS bullseye support, uncommitted; release v0.6.1: Overwatch inner circles + triggers; before that v0.6.0: Overwatch mode and regional squawk meanings; before that v0.5.0, hover explanations in the details panel; the 3D work is stashed as `stash@{0}` "view-3d wip 2", restore with `git switch view-3d && git stash pop`). Before that: 2026-12-03, fifth session (details panel, altitude trail, photos; release v0.4.0). Version **0.6.1**, public remote
+Last updated: **2026-12-05** (round-screen mode + Overwatch standby re-centring, uncommitted; Raspberry Pi OS bullseye support, commit 27b1efe; release v0.6.1: Overwatch inner circles + triggers; before that v0.6.0: Overwatch mode and regional squawk meanings; before that v0.5.0, hover explanations in the details panel; the 3D work is stashed as `stash@{0}` "view-3d wip 2", restore with `git switch view-3d && git stash pop`). Before that: 2026-12-03, fifth session (details panel, altitude trail, photos; release v0.4.0). Version **0.6.1**, public remote
 https://github.com/NyxeI/squawk. Releases: **v0.1** (MVP + flight routes) and **v0.2.0**
 (privacy & hardening, merged from branch `hardening`), **v0.3.0** (radar view, Windows support), **v0.3.1** (`squawk://` exact-path rule, found by Windows CI),
 **v0.4.0** (more aircraft details, altitude-coloured trail, optional photos), **v0.5.0** (field explanations on hover, recent trace + smoothed trail), **v0.6.0** (Overwatch, squawk meanings per region), **v0.6.1** (Overwatch inner circles + triggers).
@@ -29,7 +29,31 @@ started. The user has run the app and said it "looks good already".
 | **Windows support** next to Linux: `install.ps1`, Start menu `.ico`, taskbar ID, no chmod on Windows, `SQUAWK_PROFILE_DIR`, Windows-path refusal in `squawk://`, `.gitattributes`, CI matrix Linux + Windows, README platform table | done 2026-12-03, released in v0.3.0, **not yet run on Windows** |
 | **Privacy & hardening** (branch `hardening`): blurred area queries, UA without URL, proxy (fail closed), no cookies/storage/permissions, `squawk://` page without file access, CSP, HTTPS-only/no redirects/20 MB cap, input caps, keyring secrets, remember-position toggle, SECURITY.md | done 2026-12-03, released in v0.2.0 |
 
-## Raspberry Pi / bullseye (2026-12-05, uncommitted)
+## Round screen + standby centring (2026-12-05, uncommitted)
+
+- For the user's gift: Pi 3B+ kiosk (64-bit Raspberry Pi OS Lite, Xorg + matchbox-window-manager,
+  `xrandr -s 1280x720`, `--disable-gpu`) with a round 720×720 **touch** screen.
+- `display/round` (Settings → Display): toolbar + status bar hidden (`_apply_display`), page
+  `body.round` CSS keeps everything inside the inscribed circle (vmin units): ☰ button top
+  centre → `Bridge.showMenu` → `MainWindow._show_menu` (QMenu: Source, Radar view, Overwatch,
+  Settings…, Leave round screen mode; touch-sized items). Zoom buttons at the left middle,
+  map credit bottom centre (dark), details as a solid band over the bottom third (`#band`, edge
+  to edge, cut by the bezel; user asked for this look) with the text in a centred 58vmin column
+  (`#panel`, scrolls); `viewCentre()` puts the selected/tracked aircraft at 32 % height, tooltip
+  above the band, altitude legend hidden. The Settings dialog
+  opens at 1/1.5 of the window and centred (scrolls; long lines are clipped on the right).
+  Radar/Overwatch actions are also added to the window so their shortcuts work without toolbar.
+- Overwatch standby now re-centres and refits the watch circle on every step (and on map
+  resize), not just when entering standby. Applies on all screens.
+- Fixes found on the way: `#tip` hidden on deselect (touch never sends mouseleave); panel
+  scrolls to the top on a new selection.
+- Verified: pytest 104/104 and ui_checks `interaction` + new `round` mode (14 checks: every
+  overlay's box inside the circle, menu, tooltip, panel scroll, tracking above the panel,
+  standby re-centre after a drag, black radar, leaving the mode) on Qt 6.12 and on
+  Python 3.9 + PySide6 6.7.3. Not tried on real hardware or with real touch input; long-press
+  for the Overwatch pin on touch is untested (Chromium normally sends `contextmenu`).
+
+## Raspberry Pi / bullseye (2026-12-05, commit 27b1efe)
 
 Bullseye has Python 3.9 and glibc 2.31. The newest PySide6 aarch64 wheel for glibc 2.31 is
 6.7.3 (6.8+ need manylinux_2_39), and it does include QtWebEngine. Changes: minimum Python
@@ -37,7 +61,9 @@ lowered to 3.9 (pyproject, both installers, README; the code already ran on it),
 `app.py` uses `hasattr` fallbacks for two Qt 6.8-only APIs (`permissionRequested` → deny via
 `featurePermissionRequested`; `setPersistentPermissionsPolicy` skipped, since Qt < 6.8 never
 stores permissions). Verified in a uv venv (Python 3.9 + PySide6 6.7.3, x86_64): pytest 104/104,
-ui_checks `interaction` + `security` pass. Not tested on real Pi hardware. CI still runs only
+ui_checks `interaction` + `security` pass. On the real Pi 3B+ the shipped OS was 32-bit
+(armv7l: no PySide6 wheels), so the user reflashed 64-bit Lite; Squawk runs there (1–2 fps at
+1080p, usable at 720p). CI still runs only
 the system Python, so 3.9 / Qt 6.7 can regress unnoticed.
 
 ## Overwatch (2026-12-04, merged from `feature/overwatch`, released in v0.6.0)

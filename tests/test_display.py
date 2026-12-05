@@ -12,15 +12,16 @@ def _settings(tmp_path):
 
 def test_display_defaults(tmp_path):
     s = _settings(tmp_path)
-    assert s.display == {"style": "map", "background": "dark", "rings": True}
+    assert s.display == {"style": "map", "background": "dark", "rings": True,
+                         "round": False}
 
 
 def test_display_roundtrip(tmp_path):
     s = _settings(tmp_path)
-    s.style, s.radar_background, s.range_rings = "radar", "black", False
+    s.style, s.radar_background, s.range_rings, s.round_screen = "radar", "black", False, True
     s.sync()
     s2 = _settings(tmp_path)
-    assert s2.display == {"style": "radar", "background": "black", "rings": False}
+    assert s2.display == {"style": "radar", "background": "black", "rings": False, "round": True}
 
 
 def test_display_invalid_values_fall_back(tmp_path):

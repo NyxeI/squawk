@@ -94,6 +94,8 @@ const App = (() => {
     map.on("click", () => deselect());
     document.addEventListener("keydown", (e) => { if (e.key === "Escape") deselect(); });
     $("panel-close").addEventListener("click", () => deselect());
+    $("round-menu").addEventListener("click", () => { if (bridge) bridge.showMenu(); });
+    map.on("resize", () => { if (ow.standby) overwatchStep(); });  // e.g. toolbar hidden: refit
     initTips();
     $("panel-toggle").addEventListener("click", () => {
       const p = $("panel");
@@ -256,9 +258,11 @@ const App = (() => {
     drawTrail();
     drawRoute();
     $("panel").hidden = false;
+    $("panel").scrollTop = 0;  // a new aircraft starts at the top of its table
     $("alt-legend").hidden = isRadar();
     showPhoto(e);
     showDetails();
+    if (disp.round && !byOverwatch) map.panTo(viewCentre([e.d.lat, e.d.lon]));
     if (bridge && byOverwatch) bridge.overwatchSelect(hex);
     else if (bridge) bridge.select(hex);
   }
@@ -273,6 +277,7 @@ const App = (() => {
     routeLayer.clearLayers();
     $("panel").hidden = true;
     $("alt-legend").hidden = true;
+    $("tip").hidden = true;  // touch screens never send the mouseleave that hides it
     showPhoto(null);
     if (bridge && !silent) bridge.select("");
   }
@@ -514,10 +519,19 @@ const App = (() => {
       ph.state === "error" ? `photo not available (${ph.error})` : `no photo on ${ph.source}`;
   }
 
+  // Where to centre the map so that pos shows up where a selected aircraft belongs: the middle,
+  // or on a round screen the middle of the part above the details band (bottom third).
+  function viewCentre(pos, zoom) {
+    if (!disp.round) return L.latLng(pos);
+    const z = zoom ?? map.getZoom();
+    return map.unproject(map.project(pos, z).add([0, map.getSize().y * 0.18]), z);
+  }
+
   function focus(hex) {
     const e = store.get(hex);
     if (!e) return;
-    map.setView([e.d.lat, e.d.lon], Math.max(map.getZoom(), 9));
+    const z = Math.max(map.getZoom(), 9);
+    map.setView(viewCentre([e.d.lat, e.d.lon], z), z);
     select(hex);
   }
 
@@ -685,6 +699,10 @@ const App = (() => {
       tip.textContent = t.dataset.tip;
       tip.hidden = false;
       const r = t.getBoundingClientRect(), p = panel.getBoundingClientRect();
+      if (disp.round) {  // above the panel (CSS centres it): left of it is outside the circle
+        tip.style.top = `${Math.max(4, p.top - tip.offsetHeight - 6)}px`;
+        return;
+      }
       tip.style.right = `${window.innerWidth - p.left + 6}px`;  // left of the panel, never over the values
       tip.style.top = `${Math.min(r.top, window.innerHeight - tip.offsetHeight - 4)}px`;
     });
@@ -775,18 +793,19 @@ const App = (() => {
       if (best.d.hex !== ow.target) {  // lock on
         ow.target = best.d.hex;
         ow.standby = false;
-        map.setView(pos, ow.zoom);
+        map.setView(viewCentre(pos, ow.zoom), ow.zoom);
         select(best.d.hex, true);
         if (bestWhy) toast(`Overwatch: ${label(best.d)} ${bestWhy}`);
-      } else map.panTo(pos);
+      } else map.panTo(viewCentre(pos));
       st.textContent = `Overwatch · tracking ${label(best.d)} · ${fmt(dist(best) / NM, 1)} nm from pin${extra}`;
     } else {
       if (ow.target && ow.target === selected) deselect();
       ow.target = null;
-      if (!ow.standby) {
-        ow.standby = true;
-        map.fitBounds(L.latLng(ow.pin).toBounds(2 * r).pad(0.25));
-      }
+      ow.standby = true;
+      // Standby: keep the watch circle centred and fitted, also after the map was dragged.
+      const z = map.getBoundsZoom(pin.toBounds(2 * r).pad(0.25));
+      const off = map.latLngToContainerPoint(pin).distanceTo(map.getSize().divideBy(2));
+      if (map.getZoom() !== z || off > 2) map.setView(pin, z);
       st.textContent = `Overwatch · standby · ${ow.radius_nm} nm${extra}`;
     }
     st.hidden = false;
@@ -838,6 +857,7 @@ const App = (() => {
     cl.toggle("radar", radar);
     cl.toggle("bg-black", black);
     cl.toggle("bg-dark", radar && !black);
+    cl.toggle("round", !!disp.round);
     if (!map) return;
     // Black scope: no tile layer at all, so no tile requests either.
     if (black && map.hasLayer(tiles)) map.removeLayer(tiles);

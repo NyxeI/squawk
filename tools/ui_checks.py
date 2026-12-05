@@ -4,7 +4,7 @@
 Usage (from the repo root):
   QT_QPA_PLATFORM=offscreen PYTHONPATH=. python tools/ui_checks.py MODE [SOURCE] SCREENSHOT_DIR
 MODE: interaction | outage (~100 s) | perf (2,000 aircraft) | perf-radar | radar (radar look)
-      | security | live SOURCE (real network)
+      | round (720×720 round screen, touch) | security | live SOURCE (real network)
 Keep your own settings and tile cache untouched with a throwaway profile:
   Linux and Windows: SQUAWK_PROFILE_DIR=DIR (settings, web profile and cache below DIR)
   Linux only:        XDG_CONFIG_HOME / XDG_DATA_HOME / XDG_CACHE_HOME (ignored on Windows)
@@ -32,6 +32,10 @@ results = {}
 fails = []
 
 
+# Windows consoles default to cp1252, which can't print e.g. the "↗" in the mock photo credit.
+sys.stdout.reconfigure(encoding="utf-8", errors="replace")
+
+
 def log(*a):
     print(f"[{time.monotonic() - T0:5.1f}s]", *a, flush=True)
 
@@ -45,11 +49,14 @@ def check(name, cond, info=""):
 
 args = {"interaction": ["--mock"], "outage": ["--mock", "--mock-outage", "8:45"],
         "perf": ["--mock", "--mock-count", "2000"], "perf-radar": ["--mock", "--mock-count", "2000"],
-        "radar": ["--mock"], "security": ["--mock"], "live": []}[mode]
+        "radar": ["--mock"], "round": ["--mock"], "security": ["--mock"], "live": []}[mode]
 w = MainWindow(parse_args(args))
 if mode == "interaction":
     w.settings.photo_source = "airport-data"  # --mock: simulated photos, no network
-w.resize(1280, 800)
+if mode == "round":
+    w.settings.round_screen = True
+    w._apply_display()
+w.resize(*((720, 720) if mode == "round" else (1280, 800)))
 w.show()
 
 
@@ -280,6 +287,116 @@ if mode == "interaction":
     at(54.5, lambda: w.ow_action.setChecked(False))
     at(55.5, lambda: js(OW_IN, lambda s: check("overwatch off: rings cleared", not s["ring"], s)))
     END = 56
+
+# ------------------------------------------------------------------ round screen (720×720)
+elif mode == "round":
+    ctx = {}
+    # Every visible element's box must lie inside the circle inscribed in the window.
+    ROUND_JS = """
+      const W = innerWidth, H = innerHeight, R = Math.min(W, H) / 2;
+      const out = (el) => { if (!el || el.hidden || !el.offsetWidth) return null;
+        const r = el.getBoundingClientRect();
+        const far = Math.max(...[[r.left, r.top], [r.right, r.top], [r.left, r.bottom], [r.right, r.bottom]]
+                              .map(([x, y]) => Math.hypot(x - W / 2, y - H / 2)));
+        return Math.round(far - R); };  // > 0: sticks out of the circle by that many px
+      const q = (s) => document.querySelector(s);
+      const d = App._debug(), m = d.map, e = App.stats().selected && d.store.get(App.stats().selected);
+      const p = q('#panel').getBoundingClientRect(), bd = q('#band').getBoundingClientRect();
+      return {W, H, round: document.body.classList.contains('round'),
+              menu: out(q('#round-menu')), zoom: out(q('.leaflet-control-zoom')),
+              attr: out(q('.leaflet-control-attribution')), panel: out(q('#panel')),
+              tip: out(q('#tip')), ow: out(q('#ow-status')), toast: out(q('#toast')),
+              notice: out(q('#notice')), panelTop: p.top,
+              band: q('#band').offsetWidth ? [Math.round(bd.left), Math.round(bd.top), Math.round(bd.right),
+                                                Math.round(bd.bottom)] : null,
+              acY: e ? m.latLngToContainerPoint([e.d.lat, e.d.lon]).y : null,
+              standby: d.ow.standby, target: d.ow.target,
+              pinOff: d.ow.pin ? m.latLngToContainerPoint(d.ow.pin).distanceTo(m.getSize().divideBy(2)) : null};
+    """
+    inside = lambda s, *keys: all(s[k] is None or s[k] <= 0 for k in keys)
+
+    def round_js(cb):
+        js(ROUND_JS, cb)
+    at(5, lambda: round_js(lambda s: (
+        check("round: toolbar + status bar hidden, page fills the window",
+              not w.toolbar.isVisible() and not w.statusBar().isVisible() and s["round"]
+              and s["W"] == 720 and s["H"] == 720, s),
+        check("round: menu button, zoom buttons, map credit inside the circle",
+              s["menu"] is not None and s["zoom"] is not None and s["attr"] is not None
+              and inside(s, "menu", "zoom", "attr"), s), shot("r1-round"))))
+
+    def tap_aircraft():
+        js("""const d = App._debug(), b = d.map.getBounds().pad(-0.3);
+              for (const [h, e] of d.store) if (!e.d.on_ground && e.d.callsign && b.contains([e.d.lat, e.d.lon]))
+                { e.marker.fire('click'); return h; } return null;""", lambda h: ctx.update(hex=h))
+    at(6, tap_aircraft)
+    at(7, lambda: round_js(lambda s: (
+        check("round: info panel inside the circle, tapped aircraft above it",
+              s["panel"] is not None and inside(s, "panel") and s["acY"] is not None
+              and s["acY"] < s["panelTop"] - 20, s),
+        check("round: solid band across the bottom third, edge to edge",
+              s["band"] and s["band"][0] == 0 and s["band"][2] == 720 and s["band"][3] == 720
+              and 440 < s["band"][1] < 480, s["band"]), shot("r2-selected"))))
+    at(7.5, lambda: js("""const tr = [...document.querySelectorAll('#p-fields tr:not(.sec)')]
+                              .find((t) => t.cells[0].textContent === 'Squawk');
+                          tr.dispatchEvent(new MouseEvent('mouseover', {bubbles: true})); return 1;""",
+                       lambda _: None))
+    at(8, lambda: round_js(lambda s: (
+        check("round: explanation tooltip inside the circle", s["tip"] is not None and inside(s, "tip"), s),
+        shot("r3-tip"))))
+    at(8.5, lambda: js("const p = document.getElementById('panel'); p.scrollTop = 1e6; return p.scrollTop", 
+                       lambda top: check("round: panel scrolls (rest of the table reachable)", top and top > 0, top)))
+
+    def open_menu():
+        w._show_menu()
+        QTimer.singleShot(400, check_menu)
+
+    def check_menu():
+        menu = app.activePopupWidget()
+        ok = menu is not None
+        if ok:
+            g = menu.geometry()
+            c = w.mapToGlobal(w.rect().center())
+            far = max(((x - c.x()) ** 2 + (y - c.y()) ** 2) ** 0.5
+                      for x in (g.left(), g.right()) for y in (g.top(), g.bottom()))
+            names = [a.text() for a in menu.actions() if a.text()]
+            ok = far <= 360 and "Settings…" in names and "Overwatch" in names
+            menu.close()
+        check("round: ☰ menu opens inside the circle with the toolbar's actions", ok,
+              names if menu else "no popup")
+    at(9, lambda: js("document.getElementById('round-menu').click(); return 1", lambda _: None))
+    at(9.5, lambda: (check("round: ☰ button asks Python for the menu", app.activePopupWidget() is not None),
+                     app.activePopupWidget() and app.activePopupWidget().close()))
+    at(10, open_menu)
+
+    def ow_on():
+        js("App.deselect(); return 1", lambda _: None)
+        a = next(a for h, a in w.known.items() if not a.get("on_ground") and not a.get("emergency"))
+        w._on_overwatch_pinned(a["lat"], a["lon"])
+        w.ow_action.setChecked(True)
+    at(11, ow_on)
+    at(13, lambda: round_js(lambda s: (
+        check("round: overwatch tracks with the aircraft above the panel, status inside",
+              s["target"] and s["acY"] is not None and s["acY"] < s["panelTop"] - 20
+              and inside(s, "panel", "ow", "toast"), s), shot("r4-tracking"))))
+    at(13.5, lambda: w._on_overwatch_pinned(0.0, -30.0))  # mid-Atlantic, no mock traffic
+    at(15, lambda: round_js(lambda s: check("round: standby centres the watch circle",
+                                            s["standby"] and s["pinOff"] < 3, s)))
+    at(15.5, lambda: js("App._debug().map.panBy([150, 90], {animate: false}); return 1", lambda _: None))
+    at(16, lambda: round_js(lambda s: check("round: tooltip and band gone after deselect, map dragged off-centre",
+                                            s["tip"] is None and s["band"] is None and s["pinOff"] > 100, s)))
+    at(23, lambda: round_js(lambda s: (check("standby re-centres after the map was dragged",
+                                             s["standby"] and s["pinOff"] < 3, s), shot("r5-standby"))))
+    def radar_black():
+        w.settings.radar_background = "black"  # longest map credit (+ Natural Earth)
+        w.radar_action.setChecked(True)
+    at(23.5, radar_black)
+    at(25, lambda: round_js(lambda s: (check("round radar: everything inside the circle",
+                                             inside(s, "menu", "zoom", "attr", "ow"), s), shot("r6-radar"))))
+    at(25.5, lambda: w._leave_round())
+    at(26.5, lambda: round_js(lambda s: check("leaving round mode brings the toolbar back",
+                                              w.toolbar.isVisible() and not s["round"], s)))
+    END = 27
 
 # ------------------------------------------------------------------ outage (8 s .. 45 s)
 elif mode == "outage":

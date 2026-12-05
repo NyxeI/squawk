@@ -37,7 +37,8 @@ ADS-B data and needs no API keys.
 - **Overwatch** (`Ctrl+O` or the toolbar button) watches a spot for you, e.g. your home:
   1. Right-click the map where you want the pin. Squawk watches the circle around it
      (the *watch circle*, radius in Settings, default 25 nm).
-  2. While the circle is empty you see a standby view of the whole area. When an aircraft
+  2. While the circle is empty you see a standby view of the whole area, kept centred on the
+     watch circle (if you drag the map away, it moves back at the next update). When an aircraft
      enters, Squawk zooms in on it, keeps it centred and opens its details. It stays on that
      aircraft until it leaves the circle, then picks the next one or goes back to standby.
   3. To look around freely, switch Overwatch off; the pin stays for next time.
@@ -63,6 +64,12 @@ ADS-B data and needs no API keys.
   as for normal browsing, and the inner circles and triggers cost no extra requests (they
   only look at aircraft already loaded).
 - Source selector, refresh interval, and the last map view are remembered between launches.
+- **Round screen** (*Settings… → Display*), for round displays such as a 720×720 panel in a
+  kiosk. The toolbar and status bar are hidden; a ☰ button at the top opens a menu with the
+  source, Radar view, Overwatch and Settings. Everything stays inside the circle: the details
+  are a solid band over the bottom third (scroll by touch), and a selected aircraft is shown
+  above it.
+  *Leave round screen mode* in the menu brings the toolbar back.
 
 ## Install
 
@@ -250,7 +257,8 @@ The smoke test starts the app with `QT_QPA_PLATFORM=offscreen --mock`, waits 5 s
 screenshot, and fails on any JavaScript console error.
 
 `tools/ui_checks.py` drives the real app offscreen for longer end-to-end checks: clicking,
-search and Esc (`interaction`), the radar look (`radar`), a simulated outage (`outage`),
+search and Esc (`interaction`), the radar look (`radar`), the round-screen layout at 720×720
+(`round`), a simulated outage (`outage`),
 2,000 aircraft (`perf`, and `perf-radar` with `RADAR_BG=dark|black`), attacks
 on the page such as hostile API text, file access and navigation (`security`), and a real
 source (`live adsb.lol`). The usage is in the file header.

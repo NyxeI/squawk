@@ -28,6 +28,7 @@ class Bridge(QObject):
     searchRequested = Signal(str)
     statsChanged = Signal(int)  # aircraft currently on the map
     overwatchPinned = Signal(float, float)  # lat, lon of a right-click on the map
+    menuRequested = Signal()  # the ☰ button on a round screen (no toolbar there)
 
     @Slot()
     def ready(self):
@@ -61,6 +62,10 @@ class Bridge(QObject):
             log.warning("bad overwatch pin %r: %s", str(payload)[:80], e)
             return
         self.overwatchPinned.emit(lat, lon)
+
+    @Slot()
+    def showMenu(self):
+        self.menuRequested.emit()
 
     @Slot(str)
     def select(self, hex_: str):

@@ -11,13 +11,13 @@ import sys
 import time
 from pathlib import Path
 
-from PySide6.QtCore import QObject, QRunnable, QThreadPool, QTimer, QUrl, Qt, Signal
+from PySide6.QtCore import QObject, QPoint, QRunnable, QThreadPool, QTimer, QUrl, Qt, Signal
 from PySide6.QtGui import QDesktopServices, QIcon, QKeySequence, QShortcut
 from PySide6.QtWebChannel import QWebChannel
 from PySide6.QtWebEngineCore import QWebEnginePage, QWebEngineProfile, QWebEngineSettings
 from PySide6.QtWebEngineWidgets import QWebEngineView
 from PySide6.QtWidgets import (QApplication, QCheckBox, QComboBox, QDialog, QDialogButtonBox,
-                               QDoubleSpinBox, QFormLayout, QFrame, QHBoxLayout, QLabel, QLineEdit, QMainWindow, QSizePolicy, QSpinBox,
+                               QDoubleSpinBox, QFormLayout, QFrame, QHBoxLayout, QLabel, QLineEdit, QMainWindow, QMenu, QSizePolicy, QSpinBox,
                                QScrollArea, QToolBar, QVBoxLayout, QWidget)
 
 from squawk import USER_AGENT, __version__
@@ -175,6 +175,9 @@ class SettingsDialog(QDialog):
         self.rings = QCheckBox("Range rings around the view centre (radar look)")
         self.rings.setChecked(settings.range_rings)
         form.addRow(self.rings)
+        self.round = QCheckBox("Round screen: no toolbar or status bar, the ☰ button opens the menu")
+        self.round.setChecked(settings.round_screen)
+        form.addRow(self.round)
 
         form.addRow(QLabel("<b>Overwatch</b> (Ctrl+O; right-click the map to place the pin)"))
         self.ow_radius = QSpinBox(suffix=" nm", minimum=1, maximum=250)
@@ -318,6 +321,7 @@ class MainWindow(QMainWindow):
 
         self._build_ui()
         self._build_web()
+        self._apply_display()  # toolbar/status bar hidden on a round screen (page not loaded yet)
 
         self.poll_timer = QTimer(self, singleShot=True, timeout=self.request_fetch)
         self.status_timer = QTimer(self, interval=1000, timeout=self._update_status)
@@ -335,7 +339,7 @@ class MainWindow(QMainWindow):
                            adsblol_key=self.settings.adsblol_key)
 
     def _build_ui(self):
-        tb = QToolBar("Main", self, movable=False)
+        tb = self.toolbar = QToolBar("Main", self, movable=False)
         self.addToolBar(tb)
         tb.addWidget(QLabel(" Source "))
         self.source_box = QComboBox()
@@ -380,6 +384,8 @@ class MainWindow(QMainWindow):
                                   "aircraft in it (Ctrl+O). Right-click the map to place the pin.")
         self.ow_action.toggled.connect(self._on_overwatch_toggled)
         tb.addAction("Settings…", self._open_settings)
+        self.addAction(self.radar_action)  # keep Ctrl+R / Ctrl+O working while the toolbar is hidden
+        self.addAction(self.ow_action)
 
         self.status_label = QLabel()
         self.statusBar().addPermanentWidget(self.status_label, 1)
@@ -428,6 +434,7 @@ class MainWindow(QMainWindow):
         self.bridge.statsChanged.connect(self._on_stats)
         self.bridge.selected.connect(self._on_selected)
         self.bridge.overwatchPinned.connect(self._on_overwatch_pinned)
+        self.bridge.menuRequested.connect(self._show_menu)
 
         self.webview = QWebEngineView(self)
         self.webview.setPage(self.page)
@@ -583,7 +590,33 @@ class MainWindow(QMainWindow):
         self.radar_action.blockSignals(True)
         self.radar_action.setChecked(self.settings.style == "radar")
         self.radar_action.blockSignals(False)
+        self.toolbar.setVisible(not self.settings.round_screen)
+        self.statusBar().setVisible(not self.settings.round_screen)
         self.js(f"App.setStyle({json.dumps(self.settings.display)})")
+
+    def _show_menu(self):
+        """Round screen: the toolbar's corners are outside the circle, so the page's ☰ button
+        opens this menu in the middle instead. Large items for touch."""
+        m = QMenu(self)
+        m.setAttribute(Qt.WA_DeleteOnClose)
+        m.setStyleSheet("QMenu { font-size: 18px; } QMenu::item { padding: 10px 28px; }")
+        src = m.addMenu("Source")
+        src.setEnabled(self.source_box.isEnabled())
+        for i in range(self.source_box.count()):
+            a = src.addAction(self.source_box.itemText(i), lambda i=i: self.source_box.setCurrentIndex(i))
+            a.setCheckable(True)
+            a.setChecked(i == self.source_box.currentIndex())
+        m.addAction(self.radar_action)
+        m.addAction(self.ow_action)
+        m.addAction("Settings…", self._open_settings)
+        m.addSeparator()
+        m.addAction("Leave round screen mode", self._leave_round)
+        m.popup(self.mapToGlobal(QPoint((self.width() - m.sizeHint().width()) // 2, 70)))
+
+    def _leave_round(self):
+        self.settings.round_screen = False
+        self.settings.sync()
+        self._apply_display()
 
     def _on_radar_toggled(self, on: bool):
         self.settings.style = "radar" if on else "map"
@@ -615,6 +648,10 @@ class MainWindow(QMainWindow):
 
     def _open_settings(self):
         dlg = SettingsDialog(self.settings, self)
+        if self.settings.round_screen:  # fit the square inside the circle; the form scrolls
+            side = int(min(self.width(), self.height()) / 1.5)
+            dlg.resize(side, side)
+            dlg.move(self.geometry().center() - dlg.rect().center())
         if dlg.exec() == QDialog.Accepted:
             self.settings.opensky_credentials = dlg.credentials()
             self.settings.adsblol_key = dlg.adsblol_key()
@@ -623,6 +660,7 @@ class MainWindow(QMainWindow):
             self.settings.style = dlg.style.currentData()
             self.settings.radar_background = dlg.background.currentData()
             self.settings.range_rings = dlg.rings.isChecked()
+            self.settings.round_screen = dlg.round.isChecked()
             self.settings.overwatch_radius = dlg.ow_radius.value()
             self.settings.overwatch_zoom = dlg.ow_zoom.value()
             self.settings.overwatch_history = dlg.ow_history.isChecked()
