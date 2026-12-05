@@ -35,7 +35,8 @@ started. The user has run the app and said it "looks good already".
   topleft under the zoom buttons, so it inherits radar/round styling and sits at the left
   middle on a round screen): ◎, shown only while a pin exists, `setView(pin, pinZoom())` =
   the same framing as standby. User decision: shown only while Overwatch is off (first
-  greyed out while on, then the user asked to hide it completely). `#ow-status` moved down to 124 px so it doesn't cover the button.
+  greyed out while on, then the user asked to hide it completely). (`#ow-status` stays at 84 px: it only shows with Overwatch on,
+  when the button is hidden.)
 - ui_checks: `interaction` +2 (hidden while on; centres with the circle in view when off),
   `round` +2 (hidden without pin and with Overwatch on; inside the circle when off). pytest 105, both modes pass on Qt 6.12 and 6.7.
 
