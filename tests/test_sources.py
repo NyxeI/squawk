@@ -69,6 +69,12 @@ def test_edge_cases():
     assert r["emergency"] and r["callsign"] is None  # 7600 squawk, blank callsign
 
 
+def test_track_falls_back_to_calc_track():
+    a = {"hex": "abc123", "lat": 50.0, "lon": 8.0, "alt_baro": 30000, "calc_track": 135}
+    assert parse_adsbx({"ac": [a]}, "adsb.fi")[0]["track_deg"] == 135.0
+    assert parse_adsbx({"ac": [dict(a, true_heading=90)]}, "adsb.fi")[0]["track_deg"] == 90.0
+
+
 def test_bad_payloads():
     assert parse_adsbx(None, "x") == []
     assert parse_adsbx({"ac": None}, "x") == []

@@ -41,6 +41,8 @@ ADS-B data and needs no API keys.
      watch circle (if you drag the map away, it moves back at the next update). When an aircraft
      enters, Squawk zooms in on it, keeps it centred and opens its details. It stays on that
      aircraft until it leaves the circle, then picks the next one or goes back to standby.
+     Click (or tap) another aircraft to follow that one instead, even outside the circle;
+     click the empty map to let Overwatch choose again.
   3. To look around freely, switch Overwatch off; the pin stays for next time.
 
   In **Settings → Overwatch** you can tune what it picks:

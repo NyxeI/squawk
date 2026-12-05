@@ -233,6 +233,19 @@ if mode == "interaction":
                               r[tr.cells[0].textContent] = tr.cells[1].textContent; return r['Flight path'];""",
                         lambda fp: check("overwatch skips history by default (and loads none)",
                                          "Overwatch doesn't load history" in (fp or ""), fp)))
+    # tapping another aircraft hands it to Overwatch; tapping the map gives control back
+    at(38, lambda: js("""const d = App._debug(), b = d.map.getBounds();
+                         for (const [h, e] of d.store) if (h !== d.ow.target && !e.d.on_ground
+                             && b.contains([e.d.lat, e.d.lon])) { e.marker.fire('click'); return h; }
+                         return null;""", lambda h: ow_template.update(tapped=h)))
+    at(39.5, lambda: js(OW_STATE, lambda s: check(
+        "overwatch follows a tapped aircraft instead of its own pick",
+        s["target"] == ow_template.get("tapped") and s["sel"] == s["target"] and s["off"] < 20
+        and "following your pick" in (s["status"] or ""), s)))
+    at(40, lambda: js("App._debug().map.fire('click'); return 1", lambda _: None))
+    at(41.5, lambda: js(OW_STATE, lambda s: check(
+        "tap on the map: overwatch picks and selects again",
+        s["target"] and s["sel"] == s["target"] and "tracking" in (s["status"] or ""), s)))
     at(44, lambda: js(OW_STATE, lambda s: check("overwatch keeps it centred after polls",
                                                 s["target"] and s["off"] < 20, s)))
     at(44.5, lambda: w._on_overwatch_pinned(0.0, -30.0))  # mid-Atlantic, no mock traffic
@@ -286,7 +299,17 @@ if mode == "interaction":
         s["target"] == "f00003" and "in Overhead" in (s["toast"] or ""), s)))
     at(54.5, lambda: w.ow_action.setChecked(False))
     at(55.5, lambda: js(OW_IN, lambda s: check("overwatch off: rings cleared", not s["ring"], s)))
-    END = 56
+    # no track in the data: the icon points where the aircraft moved (south-east), not north
+    def no_track(lat, lon):
+        a = dict(ow_template, hex="f00010", callsign="NOTRK", reg=None, lat=lat, lon=lon,
+                 track_deg=None, on_ground=False, emergency=False, seen_s=0)
+        w.js(f"App.update({json.dumps({'aircraft': [a], 'merge': True})})")
+    at(55.6, lambda: no_track(10.0, -30.0))
+    at(55.8, lambda: no_track(9.99, -29.99))
+    at(56.2, lambda: js("const e = App._debug().store.get('f00010'); return [e.course, e.rot.style.transform]",
+                        lambda r: check("icon without track points along its movement (SE)",
+                                        r and 130 < r[0] < 140 and "rotate(135deg)" in r[1], r)))
+    END = 56.5
 
 # ------------------------------------------------------------------ round screen (720×720)
 elif mode == "round":

@@ -181,7 +181,7 @@ const App = (() => {
       const color = altColor(d);
       if (color !== e.color) { e.svg.style.color = color; e.color = color; }
     }
-    const rot = Math.round(d.track_deg ?? 0);
+    const rot = Math.round(e.course ?? 0);
     if (rot !== e.rotation) { e.rot.style.transform = `rotate(${rot}deg)`; e.rotation = rot; }
     if (d.emergency !== e.emerg) {
       e.emerg = d.emergency;
@@ -203,12 +203,19 @@ const App = (() => {
           .on("click", (ev) => { L.DomEvent.stopPropagation(ev); select(d.hex); });
         marker.addTo(layer);
         e = {d, marker, shape: shapeFor(d), label: label(d), trail: [trailPoint(d)], lastSeen: seen,
-             since: seen / 1000, history: null};
+             since: seen / 1000, history: null, course: d.track_deg};
         refreshRefs(e);
         store.set(d.hex, e);
       } else {
         if (seen < e.lastSeen) continue;  // older than what we have (e.g. other source)
         const last = e.trail[e.trail.length - 1];
+        // No track in the data (some MLAT/TIS-B targets): point the icon where it moved, or keep
+        // the last direction. Under ~100 m a GPS jitter would spin the icon.
+        e.course = d.track_deg ?? (distNm({lat: last[0], lon: last[1]}, d) > 0.05
+          ? (deg(Math.atan2(Math.sin(rad(d.lon - last[1])) * Math.cos(rad(d.lat)),
+                            Math.cos(rad(last[0])) * Math.sin(rad(d.lat)) -
+                            Math.sin(rad(last[0])) * Math.cos(rad(d.lat)) * Math.cos(rad(d.lon - last[1])))) + 360) % 360
+          : e.course);
         if (last[0] !== d.lat || last[1] !== d.lon) {
           e.trail.push(trailPoint(d));
           if (e.trail.length > TRAIL_MAX) e.trail.shift();
@@ -265,6 +272,7 @@ const App = (() => {
     if (disp.round && !byOverwatch) map.panTo(viewCentre([e.d.lat, e.d.lon]));
     if (bridge && byOverwatch) bridge.overwatchSelect(hex);
     else if (bridge) bridge.select(hex);
+    if (!byOverwatch && ow.on && ow.pin) { ow.manual = hex; overwatchStep(); }  // follow the tap
   }
 
   function deselect(silent) {
@@ -272,6 +280,7 @@ const App = (() => {
     const e = store.get(selected);
     if (e) { e.el.classList.remove("sel"); e.marker.setZIndexOffset(e.d.emergency ? 5000 : 0); }
     selected = null;
+    if (!silent) ow.manual = ow.target = null;  // tap on the map / ×: Overwatch picks again (and selects)
     trailLayer.clearLayers();
     trailCount = 0;
     routeLayer.clearLayers();
@@ -717,7 +726,7 @@ const App = (() => {
   // cfg from Python: {on, pin: [lat, lon] | null, radius_nm, zoom,
   //                   circles: [{name, radius_m, priority}], triggers: ["military", ...]}
   let ow = {on: false, pin: null, radius_nm: 25, zoom: 11, circles: [], triggers: [],
-            target: null, standby: false};
+            target: null, standby: false, manual: null};
   const OW_TRIGGERS = {
     military: (d) => d.military, fastjet: (d) => d.category === "A6",
     supersonic: (d) => d.mach != null && d.mach >= 1, emergency: (d) => d.emergency,
@@ -731,7 +740,7 @@ const App = (() => {
     Object.assign(ow, cfg);
     if (key(ow) !== before) {  // start over; drop the selection only if Overwatch made it
       if (ow.target && ow.target === selected) deselect();
-      ow.target = null; ow.standby = false;
+      ow.target = null; ow.standby = false; ow.manual = null;
     }
     owLayer.clearLayers();
     if (ow.pin) {
@@ -785,6 +794,9 @@ const App = (() => {
     }
     let t = ow.target && store.get(ow.target);
     if (t && dist(t) <= r && owTier(t, dist(t))[0] <= bestTier) best = t;  // sticky
+    // An aircraft the user tapped wins, inside the circle or not, until it drops out of the data.
+    const mine = ow.manual && store.get(ow.manual);
+    if (mine && dist(mine) !== Infinity) { best = mine; bestWhy = null; } else ow.manual = null;
     const extra = ow.circles.map((c, i) => inner[i].length ?
       ` · ${c.name}: ` + inner[i].sort((a, b) => a[0] - b[0]).map(([, e]) => `${label(e.d)} ${owAlt(e.d)}`).join(", ")
       : "").join("");
@@ -797,7 +809,8 @@ const App = (() => {
         select(best.d.hex, true);
         if (bestWhy) toast(`Overwatch: ${label(best.d)} ${bestWhy}`);
       } else map.panTo(viewCentre(pos));
-      st.textContent = `Overwatch · tracking ${label(best.d)} · ${fmt(dist(best) / NM, 1)} nm from pin${extra}`;
+      st.textContent = `Overwatch · ${best === mine ? "following your pick" : "tracking"} ${label(best.d)} · ` +
+                       `${fmt(dist(best) / NM, 1)} nm from pin${extra}`;
     } else {
       if (ow.target && ow.target === selected) deselect();
       ow.target = null;

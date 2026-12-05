@@ -1,6 +1,6 @@
 # Squawk — project status
 
-Last updated: **2026-12-05** (round-screen mode + Overwatch standby re-centring, uncommitted; Raspberry Pi OS bullseye support, commit 27b1efe; release v0.6.1: Overwatch inner circles + triggers; before that v0.6.0: Overwatch mode and regional squawk meanings; before that v0.5.0, hover explanations in the details panel; the 3D work is stashed as `stash@{0}` "view-3d wip 2", restore with `git switch view-3d && git stash pop`). Before that: 2026-12-03, fifth session (details panel, altitude trail, photos; release v0.4.0). Version **0.6.1**, public remote
+Last updated: **2026-12-05** (icon direction without track + Overwatch follows a tapped aircraft, uncommitted; round-screen mode + standby re-centring, commit d29ad28; Raspberry Pi OS bullseye support, commit 27b1efe; release v0.6.1: Overwatch inner circles + triggers; before that v0.6.0: Overwatch mode and regional squawk meanings; before that v0.5.0, hover explanations in the details panel; the 3D work is stashed as `stash@{0}` "view-3d wip 2", restore with `git switch view-3d && git stash pop`). Before that: 2026-12-03, fifth session (details panel, altitude trail, photos; release v0.4.0). Version **0.6.1**, public remote
 https://github.com/NyxeI/squawk. Releases: **v0.1** (MVP + flight routes) and **v0.2.0**
 (privacy & hardening, merged from branch `hardening`), **v0.3.0** (radar view, Windows support), **v0.3.1** (`squawk://` exact-path rule, found by Windows CI),
 **v0.4.0** (more aircraft details, altitude-coloured trail, optional photos), **v0.5.0** (field explanations on hover, recent trace + smoothed trail), **v0.6.0** (Overwatch, squawk meanings per region), **v0.6.1** (Overwatch inner circles + triggers).
@@ -29,7 +29,20 @@ started. The user has run the app and said it "looks good already".
 | **Windows support** next to Linux: `install.ps1`, Start menu `.ico`, taskbar ID, no chmod on Windows, `SQUAWK_PROFILE_DIR`, Windows-path refusal in `squawk://`, `.gitattributes`, CI matrix Linux + Windows, README platform table | done 2026-12-03, released in v0.3.0, **not yet run on Windows** |
 | **Privacy & hardening** (branch `hardening`): blurred area queries, UA without URL, proxy (fail closed), no cookies/storage/permissions, `squawk://` page without file access, CSP, HTTPS-only/no redirects/20 MB cap, input caps, keyring secrets, remember-position toggle, SECURITY.md | done 2026-12-03, released in v0.2.0 |
 
-## Round screen + standby centring (2026-12-05, uncommitted)
+## Icon direction + Overwatch manual pick (2026-12-05, uncommitted)
+
+- User report from the Pi: some icons pointed north while flying south-east. Cause: no track
+  in the data → `track_deg ?? 0`. Fix: adsbx parser also falls back to readsb's `calc_track`;
+  the page keeps `e.course` = track, else the bearing of the last move (> 0.05 nm), else the
+  last course. Not confirmed which field the real aircraft lacked (no live probe, quota).
+- User report: tapping plane B while Overwatch tracked A kept following A. Now a manual select
+  sets `ow.manual`, which wins over every tier (inside the circle or not) until it goes stale
+  (it leaves the blurred fetch area → stale after 30 s); status says "following your pick".
+  A non-silent deselect (map tap, ×, Esc) clears `ow.manual` and `ow.target`, so Overwatch
+  picks and selects again (before, deselecting the auto target left it followed but unselected).
+- pytest 105 (calc_track test), ui_checks `interaction` +3 checks, `round` pass, on Qt 6.12 and 6.7.
+
+## Round screen + standby centring (2026-12-05, commit d29ad28)
 
 - For the user's gift: Pi 3B+ kiosk (64-bit Raspberry Pi OS Lite, Xorg + matchbox-window-manager,
   `xrandr -s 1280x720`, `--disable-gpu`) with a round 720×720 **touch** screen.

@@ -10,7 +10,7 @@ items: `STATUS.md`. Read it first and update it at the end of a session.**
 ```sh
 python -m squawk                 # live (default source adsb.fi)
 python -m squawk --mock          # offline simulated traffic (--mock-count N, --mock-outage A:B)
-python -m pytest -q              # 104 tests incl. offscreen smoke test (~8 s)
+python -m pytest -q              # 105 tests incl. offscreen smoke test (~8 s)
 
 # end-to-end UI checks, offscreen, with throwaway settings
 # (modes: interaction | radar | round | outage | perf | perf-radar | security | live SRC; perf-radar

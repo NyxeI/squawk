@@ -47,6 +47,8 @@ def normalize_adsbx(a: dict, source: str) -> dict | None:
         track = _num(a.get("true_heading"))
     if track is None:
         track = _num(a.get("mag_heading"))
+    if track is None:  # readsb's own estimate from successive positions
+        track = _num(a.get("calc_track"))
     vrate = _num(a.get("baro_rate"), int)
     if vrate is None:
         vrate = _num(a.get("geom_rate"), int)
