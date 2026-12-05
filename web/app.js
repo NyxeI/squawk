@@ -77,6 +77,7 @@ const App = (() => {
     trailLayer = L.layerGroup().addTo(map);
     routeLayer = L.layerGroup().addTo(map);
     owLayer = L.layerGroup().addTo(map);
+    pinControl = new PinControl().addTo(map);
     map.on("contextmenu", (ev) => {  // Python validates, stores and sends it back via setOverwatch
       if (bridge) bridge.placeOverwatch(JSON.stringify({lat: ev.latlng.lat, lng: ev.latlng.lng}));
     });
@@ -734,6 +735,26 @@ const App = (() => {
   const OW_TRIGGER_TEXT = {military: "military", fastjet: "fast jet", supersonic: "supersonic",
                            emergency: "emergency"};
 
+  // ◎ under the zoom buttons: back to the pin, whole watch circle in view. Only while a pin exists.
+  let pinControl = null;
+  const PinControl = L.Control.extend({
+    options: {position: "topleft"},
+    onAdd() {
+      const bar = L.DomUtil.create("div", "leaflet-bar leaflet-control pin-control");
+      const a = L.DomUtil.create("a", "", bar);
+      a.href = "#";
+      a.title = "Centre on the Overwatch pin";
+      a.setAttribute("role", "button");
+      a.setAttribute("aria-label", a.title);
+      a.textContent = "◎";
+      L.DomEvent.disableClickPropagation(bar);
+      L.DomEvent.on(a, "click", (ev) => { L.DomEvent.preventDefault(ev); if (ow.pin) map.setView(ow.pin, pinZoom()); });
+      bar.hidden = true;
+      return bar;
+    },
+  });
+  const pinZoom = () => map.getBoundsZoom(L.latLng(ow.pin).toBounds(2 * ow.radius_nm * NM).pad(0.25));
+
   function setOverwatch(cfg) {
     const key = (o) => JSON.stringify([o.pin, o.radius_nm, o.on, o.circles, o.triggers]);
     const before = key(ow);
@@ -743,6 +764,7 @@ const App = (() => {
       ow.target = null; ow.standby = false; ow.manual = null;
     }
     owLayer.clearLayers();
+    if (pinControl) pinControl.getContainer().hidden = !ow.pin;
     if (ow.pin) {
       const style = isRadar() ? {color: "#6eff96"} : {color: "#d0306a"};
       const opacity = ow.on ? 0.9 : 0.4;
@@ -816,7 +838,7 @@ const App = (() => {
       ow.target = null;
       ow.standby = true;
       // Standby: keep the watch circle centred and fitted, also after the map was dragged.
-      const z = map.getBoundsZoom(pin.toBounds(2 * r).pad(0.25));
+      const z = pinZoom();
       const off = map.latLngToContainerPoint(pin).distanceTo(map.getSize().divideBy(2));
       if (map.getZoom() !== z || off > 2) map.setView(pin, z);
       st.textContent = `Overwatch · standby · ${ow.radius_nm} nm${extra}`;

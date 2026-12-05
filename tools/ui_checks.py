@@ -256,6 +256,15 @@ if mode == "interaction":
     at(46.5, lambda: w.radar_action.setChecked(True))
     at(47.5, lambda: (shot("4c-overwatch-standby-radar"), w.radar_action.setChecked(False)))
     at(48, lambda: w.ow_action.setChecked(False))
+    # ◎ button: back to the pin (still mid-Atlantic) after looking elsewhere
+    at(49.1, lambda: js("App._debug().map.setView([50, 8], 9, {animate: false}); return 1", lambda _: None))
+    at(49.3, lambda: js("document.querySelector('.pin-control a').click(); return 1", lambda _: None))
+    at(49.45, lambda: js("""const d = App._debug(), m = d.map, c = document.querySelector('.pin-control');
+                            return {shown: !c.hidden && c.offsetWidth > 0,
+                                    off: m.latLngToContainerPoint(d.ow.pin).distanceTo(m.getSize().divideBy(2)),
+                                    circleInView: m.getBounds().contains(d.owLayer.getLayers()[0].getBounds())};""",
+                         lambda s: check("◎ button centres the map on the pin, watch circle in view",
+                                         s["shown"] and s["off"] < 3 and s["circleInView"], s)))
     at(49, lambda: js(OW_STATE, lambda s: check("overwatch off: status hidden",
                                                 s["status"] is None and s["target"] is None, s)))
 
@@ -326,7 +335,7 @@ elif mode == "round":
       const d = App._debug(), m = d.map, e = App.stats().selected && d.store.get(App.stats().selected);
       const p = q('#panel').getBoundingClientRect(), bd = q('#band').getBoundingClientRect();
       return {W, H, round: document.body.classList.contains('round'),
-              menu: out(q('#round-menu')), zoom: out(q('.leaflet-control-zoom')),
+              menu: out(q('#round-menu')), zoom: out(q('.leaflet-control-zoom')), pinbtn: out(q('.pin-control')),
               attr: out(q('.leaflet-control-attribution')), panel: out(q('#panel')),
               tip: out(q('#tip')), ow: out(q('#ow-status')), toast: out(q('#toast')),
               notice: out(q('#notice')), panelTop: p.top,
@@ -344,9 +353,9 @@ elif mode == "round":
         check("round: toolbar + status bar hidden, page fills the window",
               not w.toolbar.isVisible() and not w.statusBar().isVisible() and s["round"]
               and s["W"] == 720 and s["H"] == 720, s),
-        check("round: menu button, zoom buttons, map credit inside the circle",
+        check("round: menu button, zoom buttons, map credit inside the circle; no ◎ without a pin",
               s["menu"] is not None and s["zoom"] is not None and s["attr"] is not None
-              and inside(s, "menu", "zoom", "attr"), s), shot("r1-round"))))
+              and s["pinbtn"] is None and inside(s, "menu", "zoom", "attr"), s), shot("r1-round"))))
 
     def tap_aircraft():
         js("""const d = App._debug(), b = d.map.getBounds().pad(-0.3);
@@ -401,7 +410,9 @@ elif mode == "round":
     at(13, lambda: round_js(lambda s: (
         check("round: overwatch tracks with the aircraft above the panel, status inside",
               s["target"] and s["acY"] is not None and s["acY"] < s["panelTop"] - 20
-              and inside(s, "panel", "ow", "toast"), s), shot("r4-tracking"))))
+              and inside(s, "panel", "ow", "toast"), s),
+        check("round: ◎ button shown with a pin, inside the circle",
+              s["pinbtn"] is not None and inside(s, "pinbtn", "zoom"), s), shot("r4-tracking"))))
     at(13.5, lambda: w._on_overwatch_pinned(0.0, -30.0))  # mid-Atlantic, no mock traffic
     at(15, lambda: round_js(lambda s: check("round: standby centres the watch circle",
                                             s["standby"] and s["pinOff"] < 3, s)))

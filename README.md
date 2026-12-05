@@ -43,7 +43,8 @@ ADS-B data and needs no API keys.
      aircraft until it leaves the circle, then picks the next one or goes back to standby.
      Click (or tap) another aircraft to follow that one instead, even outside the circle;
      click the empty map to let Overwatch choose again.
-  3. To look around freely, switch Overwatch off; the pin stays for next time.
+  3. To look around freely, switch Overwatch off; the pin stays for next time. The ◎ button
+     under the zoom buttons brings the map back to the pin with the whole watch circle in view.
 
   In **Settings → Overwatch** you can tune what it picks:
   - **Track first:** tick *Military*, *Fast jet* (ADS-B category A6), *Supersonic*
