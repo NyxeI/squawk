@@ -25,16 +25,16 @@ if ($Uninstall) {
     exit 0
 }
 
-# Python 3.10+: prefer the py launcher, else python on PATH.
+# Python 3.9+: prefer the py launcher, else python on PATH.
 $Py = $null
 foreach ($cand in @(@("py", "-3"), @("python"))) {
     if (Get-Command $cand[0] -ErrorAction SilentlyContinue) {
-        & $cand[0] $cand[1..9] -c "import sys; sys.exit(sys.version_info < (3, 10))" 2>$null
+        & $cand[0] $cand[1..9] -c "import sys; sys.exit(sys.version_info < (3, 9))" 2>$null
         if ($LASTEXITCODE -eq 0) { $Py = $cand; break }
     }
 }
 if (-not $Py) {
-    Write-Error "Python 3.10+ is required (https://www.python.org/downloads/windows/)."
+    Write-Error "Python 3.9+ is required (https://www.python.org/downloads/windows/)."
 }
 function Invoke-Py { & $Py[0] $Py[1..9] @args; if ($LASTEXITCODE) { throw "python failed" } }
 

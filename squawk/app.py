@@ -90,7 +90,11 @@ class Page(QWebEnginePage):
         self.js_errors: list[str] = []
         self.home = HOME
         # Geolocation, camera, notifications, …: the map never asks, so always refuse.
-        self.permissionRequested.connect(lambda perm: perm.deny())
+        if hasattr(self, "permissionRequested"):  # Qt 6.8+
+            self.permissionRequested.connect(lambda perm: perm.deny())
+        else:  # Qt < 6.8 (e.g. the newest aarch64 wheel for Raspberry Pi OS bullseye is 6.7)
+            self.featurePermissionRequested.connect(lambda origin, feature: self.setFeaturePermission(
+                origin, feature, QWebEnginePage.PermissionPolicy.PermissionDeniedByUser))
 
     def acceptNavigationRequest(self, url, nav_type, is_main_frame):
         if not is_main_frame:
@@ -396,8 +400,9 @@ class MainWindow(QMainWindow):
         self.profile.setPersistentCookiesPolicy(QWebEngineProfile.NoPersistentCookies)
         self.profile.cookieStore().setCookieFilter(lambda _req: False)
         self.profile.cookieStore().deleteAllCookies()
-        self.profile.setPersistentPermissionsPolicy(
-            QWebEngineProfile.PersistentPermissionsPolicy.AskEveryTime)
+        if hasattr(self.profile, "setPersistentPermissionsPolicy"):  # Qt < 6.8 never stores them
+            self.profile.setPersistentPermissionsPolicy(
+                QWebEngineProfile.PersistentPermissionsPolicy.AskEveryTime)
         self.profile.setSpellCheckEnabled(False)
         self.scheme_handler = WebSchemeHandler(WEB, self)
         self.profile.installUrlSchemeHandler(SCHEME, self.scheme_handler)

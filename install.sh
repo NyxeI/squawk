@@ -25,8 +25,8 @@ if [[ "${1:-}" == "--uninstall" ]]; then
   exit 0
 fi
 
-"$PY" -c 'import sys; sys.exit(sys.version_info < (3, 10))' \
-  || { echo "Python 3.10+ is required ($PY)." >&2; exit 1; }
+"$PY" -c 'import sys; sys.exit(sys.version_info < (3, 9))' \
+  || { echo "Python 3.9+ is required ($PY)." >&2; exit 1; }
 
 echo "==> Copying program files to $PREFIX/app"
 mkdir -p "$PREFIX"

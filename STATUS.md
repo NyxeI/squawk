@@ -1,6 +1,6 @@
 # Squawk — project status
 
-Last updated: **2026-12-04** (release v0.6.1: Overwatch inner circles + triggers; before that v0.6.0: Overwatch mode and regional squawk meanings; before that v0.5.0, hover explanations in the details panel; the 3D work is stashed as `stash@{0}` "view-3d wip 2", restore with `git switch view-3d && git stash pop`). Before that: 2026-12-03, fifth session (details panel, altitude trail, photos; release v0.4.0). Version **0.6.1**, public remote
+Last updated: **2026-12-05** (Raspberry Pi OS bullseye support, uncommitted; release v0.6.1: Overwatch inner circles + triggers; before that v0.6.0: Overwatch mode and regional squawk meanings; before that v0.5.0, hover explanations in the details panel; the 3D work is stashed as `stash@{0}` "view-3d wip 2", restore with `git switch view-3d && git stash pop`). Before that: 2026-12-03, fifth session (details panel, altitude trail, photos; release v0.4.0). Version **0.6.1**, public remote
 https://github.com/NyxeI/squawk. Releases: **v0.1** (MVP + flight routes) and **v0.2.0**
 (privacy & hardening, merged from branch `hardening`), **v0.3.0** (radar view, Windows support), **v0.3.1** (`squawk://` exact-path rule, found by Windows CI),
 **v0.4.0** (more aircraft details, altitude-coloured trail, optional photos), **v0.5.0** (field explanations on hover, recent trace + smoothed trail), **v0.6.0** (Overwatch, squawk meanings per region), **v0.6.1** (Overwatch inner circles + triggers).
@@ -28,6 +28,17 @@ started. The user has run the app and said it "looks good already".
 | Details panel restyled after user feedback ("less AI generated"): flat black, white text, bundled JetBrains Mono (OFL), same in both looks | done 2026-12-03, released in v0.3.0 |
 | **Windows support** next to Linux: `install.ps1`, Start menu `.ico`, taskbar ID, no chmod on Windows, `SQUAWK_PROFILE_DIR`, Windows-path refusal in `squawk://`, `.gitattributes`, CI matrix Linux + Windows, README platform table | done 2026-12-03, released in v0.3.0, **not yet run on Windows** |
 | **Privacy & hardening** (branch `hardening`): blurred area queries, UA without URL, proxy (fail closed), no cookies/storage/permissions, `squawk://` page without file access, CSP, HTTPS-only/no redirects/20 MB cap, input caps, keyring secrets, remember-position toggle, SECURITY.md | done 2026-12-03, released in v0.2.0 |
+
+## Raspberry Pi / bullseye (2026-12-05, uncommitted)
+
+Bullseye has Python 3.9 and glibc 2.31. The newest PySide6 aarch64 wheel for glibc 2.31 is
+6.7.3 (6.8+ need manylinux_2_39), and it does include QtWebEngine. Changes: minimum Python
+lowered to 3.9 (pyproject, both installers, README; the code already ran on it), and
+`app.py` uses `hasattr` fallbacks for two Qt 6.8-only APIs (`permissionRequested` → deny via
+`featurePermissionRequested`; `setPersistentPermissionsPolicy` skipped, since Qt < 6.8 never
+stores permissions). Verified in a uv venv (Python 3.9 + PySide6 6.7.3, x86_64): pytest 104/104,
+ui_checks `interaction` + `security` pass. Not tested on real Pi hardware. CI still runs only
+the system Python, so 3.9 / Qt 6.7 can regress unnoticed.
 
 ## Overwatch (2026-12-04, merged from `feature/overwatch`, released in v0.6.0)
 

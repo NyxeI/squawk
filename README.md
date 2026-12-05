@@ -66,7 +66,7 @@ ADS-B data and needs no API keys.
 
 ## Install
 
-Requirements: Python 3.10+. Both installers work per user and need no root/admin rights.
+Requirements: Python 3.9+. Both installers work per user and need no root/admin rights.
 
 ### Linux
 
@@ -81,6 +81,11 @@ Needs an X11 or Wayland desktop.
 provides PySide6 with QtWebEngine (on Arch: `pacman -S pyside6 qt6-webengine`), the venv
 reuses it. Otherwise PySide6 is installed from PyPI. The launcher goes to
 `~/.local/bin/squawk`.
+
+**Raspberry Pi:** needs a 64-bit OS (`uname -m` shows `aarch64`); PyPI has no PySide6 for
+32-bit ARM. On Raspberry Pi OS 11 (bullseye), first run
+`sudo apt install python3-venv libxcb-cursor0 libnss3 libxkbcommon-x11-0`. pip then picks
+PySide6 6.7, the newest build that runs on bullseye's older system libraries.
 
 ### Windows
 
