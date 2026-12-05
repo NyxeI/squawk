@@ -45,7 +45,7 @@ ADS-B data and needs no API keys.
      click the empty map to let Overwatch choose again.
   3. To look around freely, switch Overwatch off; the pin stays for next time. The ◎ button
      under the zoom buttons brings the map back to the pin with the whole watch circle in view
-     (only while Overwatch is off; when it is on, Overwatch decides where the map goes).
+     (shown only while Overwatch is off; when it is on, Overwatch decides where the map goes).
 
   In **Settings → Overwatch** you can tune what it picks:
   - **Track first:** tick *Military*, *Fast jet* (ADS-B category A6), *Supersonic*

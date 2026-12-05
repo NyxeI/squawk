@@ -25,7 +25,6 @@ body { font: 13px/1.35 system-ui, "Noto Sans", "DejaVu Sans", sans-serif; color:
 .z-mid .ac .rot { transform-origin: 50% 50%; scale: .8; }
 .leaflet-tooltip.ac-tip { padding: 1px 5px; font-weight: 600; font-size: 12px; }
 .pin-control a { font: 18px/30px "DejaVu Sans", sans-serif; cursor: pointer; }
-.pin-control a.leaflet-disabled { cursor: default; }
 .pin-control[hidden] { display: none; }
 
 /* ---- overlays ---- */
@@ -171,7 +170,6 @@ body { font: 13px/1.35 system-ui, "Noto Sans", "DejaVu Sans", sans-serif; color:
 }
 .radar .leaflet-bar a { background: #111a15; color: #9fdcb2; border-bottom-color: #2e4a38; }
 .radar .leaflet-bar a:hover { background: #1a271f; }
-.radar .leaflet-bar a.leaflet-disabled { background: #0c120f; color: #35503f; }
 .radar .leaflet-bar { border-color: #2e4a38; }
 .radar .leaflet-control-attribution { background: rgba(0, 0, 0, .6); color: #7f9787; }
 .radar .leaflet-control-attribution a { color: #9fdcb2; }

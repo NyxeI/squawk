@@ -735,8 +735,8 @@ const App = (() => {
   const OW_TRIGGER_TEXT = {military: "military", fastjet: "fast jet", supersonic: "supersonic",
                            emergency: "emergency"};
 
-  // ◎ under the zoom buttons: back to the pin, whole watch circle in view. Shown while a pin
-  // exists, pressable only with Overwatch off (when on, Overwatch decides where the map goes).
+  // ◎ under the zoom buttons: back to the pin, whole watch circle in view. Shown only while a pin
+  // exists and Overwatch is off (when on, Overwatch decides where the map goes).
   let pinControl = null;
   const PinControl = L.Control.extend({
     options: {position: "topleft"},
@@ -768,13 +768,7 @@ const App = (() => {
       ow.target = null; ow.standby = false; ow.manual = null;
     }
     owLayer.clearLayers();
-    if (pinControl) {
-      const bar = pinControl.getContainer(), a = bar.firstChild;
-      bar.hidden = !ow.pin;
-      a.classList.toggle("leaflet-disabled", ow.on);
-      a.setAttribute("aria-disabled", String(ow.on));
-      a.title = ow.on ? "Switch Overwatch off to centre on the pin" : "Centre on the Overwatch pin";
-    }
+    if (pinControl) pinControl.getContainer().hidden = !ow.pin || ow.on;
     if (ow.pin) {
       const style = isRadar() ? {color: "#6eff96"} : {color: "#d0306a"};
       const opacity = ow.on ? 0.9 : 0.4;

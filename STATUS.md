@@ -1,6 +1,6 @@
 # Squawk — project status
 
-Last updated: **2026-12-05** (◎ centre-on-pin button, pressable only with Overwatch off; before that icon direction without track + Overwatch follows a tapped aircraft, commit 52a053c; round-screen mode + standby re-centring, commit d29ad28; Raspberry Pi OS bullseye support, commit 27b1efe; release v0.6.1: Overwatch inner circles + triggers; before that v0.6.0: Overwatch mode and regional squawk meanings; before that v0.5.0, hover explanations in the details panel; the 3D work is stashed as `stash@{0}` "view-3d wip 2", restore with `git switch view-3d && git stash pop`). Before that: 2026-12-03, fifth session (details panel, altitude trail, photos; release v0.4.0). Version **0.6.1**, public remote
+Last updated: **2026-12-05** (◎ centre-on-pin button, shown only with Overwatch off; before that icon direction without track + Overwatch follows a tapped aircraft, commit 52a053c; round-screen mode + standby re-centring, commit d29ad28; Raspberry Pi OS bullseye support, commit 27b1efe; release v0.6.1: Overwatch inner circles + triggers; before that v0.6.0: Overwatch mode and regional squawk meanings; before that v0.5.0, hover explanations in the details panel; the 3D work is stashed as `stash@{0}` "view-3d wip 2", restore with `git switch view-3d && git stash pop`). Before that: 2026-12-03, fifth session (details panel, altitude trail, photos; release v0.4.0). Version **0.6.1**, public remote
 https://github.com/NyxeI/squawk. Releases: **v0.1** (MVP + flight routes) and **v0.2.0**
 (privacy & hardening, merged from branch `hardening`), **v0.3.0** (radar view, Windows support), **v0.3.1** (`squawk://` exact-path rule, found by Windows CI),
 **v0.4.0** (more aircraft details, altitude-coloured trail, optional photos), **v0.5.0** (field explanations on hover, recent trace + smoothed trail), **v0.6.0** (Overwatch, squawk meanings per region), **v0.6.1** (Overwatch inner circles + triggers).
@@ -34,10 +34,10 @@ started. The user has run the app and said it "looks good already".
 - User asked for a button to centre the screen on the pin. `PinControl` (Leaflet control,
   topleft under the zoom buttons, so it inherits radar/round styling and sits at the left
   middle on a round screen): ◎, shown only while a pin exists, `setView(pin, pinZoom())` =
-  the same framing as standby. User decision: pressable only while Overwatch is off; with it
-  on, the button is greyed out (`leaflet-disabled`, radar variant in style.css) and ignores clicks. `#ow-status` moved down to 124 px so it doesn't cover the button.
-- ui_checks: `interaction` +2 (disabled while on; centres with the circle in view when off),
-  `round` +1 (hidden without pin; inside the circle and disabled with Overwatch on). pytest 105, both modes pass on Qt 6.12 and 6.7.
+  the same framing as standby. User decision: shown only while Overwatch is off (first
+  greyed out while on, then the user asked to hide it completely). `#ow-status` moved down to 124 px so it doesn't cover the button.
+- ui_checks: `interaction` +2 (hidden while on; centres with the circle in view when off),
+  `round` +2 (hidden without pin and with Overwatch on; inside the circle when off). pytest 105, both modes pass on Qt 6.12 and 6.7.
 
 ## Icon direction + Overwatch manual pick (2026-12-05, commit 52a053c)
 
