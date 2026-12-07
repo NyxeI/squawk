@@ -5,7 +5,7 @@
 
 const App = (() => {
   const MAX_RADIUS_NM = 250;
-  const PRUNE_AFTER_MS = 60_000;  // relative to the last successful update
+  const PRUNE_AFTER_MS = 60_000;  // relative to the last successful update; = KNOWN_TTL_S in app.py
   const STALE_AFTER_MS = 30_000;  // wall clock: grey out
   const TRAIL_MAX = 500;
   const NM = 1852;

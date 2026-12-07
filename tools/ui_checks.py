@@ -229,6 +229,14 @@ if mode == "interaction":
                                    document.getElementById('p-photo').hidden];""",
                         lambda n: check("deselect removes route line, trail, legend and photo",
                                         n == [0, 0, True, True], n)))
+    # a poll without the aircraft (e.g. the fetch area moved): the page still shows it, and
+    # selecting it must still find its callsign for the route
+    at(20.4, lambda: (w._on_fetch_done(w.gen, [a for h, a in w.known.items() if h != ctx["hex"]]),
+                      js(f"App.select({json.dumps(ctx['hex'])}); return 1", lambda _: None)))
+    at(20.9, lambda: js(f"""const e = App._debug().store.get({json.dumps(ctx['hex'])});
+                            return {{sel: App.stats().selected, route: e && e.route && e.route.state}};""",
+                        lambda r: check("route found for an aircraft missing from the last poll",
+                                        r["sel"] == ctx["hex"] and r["route"] == "ok", r)))
     at(21, lambda: w.search("mayday1"))
     at(24, lambda: state(lambda s: (
         check("search selects + pans to MAYDAY1", s["panel"] and s["callsign"] == "MAYDAY1", s),

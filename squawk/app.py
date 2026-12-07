@@ -452,6 +452,7 @@ class MainWindow(QMainWindow):
         self.count = 0
         self.history: dict[str, tuple[float, list]] = {}  # hex -> (fetched_at, points)
         self.known: dict[str, dict] = {}  # hex -> latest aircraft dict (area + search results)
+        self.known_at: dict[str, float] = {}  # hex -> when a fetch or search last returned it
         self.routes = MockRoutes() if self.mock else RouteLookup()
         self.route_cache: dict[str, tuple[float, dict | None]] = {}  # callsign -> (at, route)
         self.photo_providers: dict = {}  # key -> provider (one rate limiter each)
@@ -681,13 +682,25 @@ class MainWindow(QMainWindow):
         self.backoff.success()
         self.error = None
         self.last_update = time.monotonic()
-        self.known = {a["hex"]: a for a in aircraft}
+        self._remember(aircraft)
+        for h in [h for h, t in self.known_at.items() if self.last_update - t > self.KNOWN_TTL_S]:
+            del self.known[h], self.known_at[h]
         self.js(f"App.update({json.dumps({'aircraft': aircraft, 'source': self.source.name})})")
         if self.pending:
             self.request_fetch()
         else:
             self._schedule(self.effective_interval)
         self._update_status()
+
+    # Aircraft stay known as long as the page shows them (PRUNE_AFTER_MS in web/app.js), so a click
+    # on one the last fetch didn't return (the area moved) still finds its callsign and position.
+    KNOWN_TTL_S = 60
+
+    def _remember(self, aircraft: list):
+        now = time.monotonic()
+        for a in aircraft:
+            self.known[a["hex"]] = a
+            self.known_at[a["hex"]] = now
 
     def _on_fetch_failed(self, gen, e: SourceError):
         if gen != self.gen:
@@ -966,7 +979,7 @@ class MainWindow(QMainWindow):
             self.js(f"App.toast({json.dumps('Not currently tracked: ' + query)})")
             return
         self.statusBar().showMessage(f"Found {hits[0].get('callsign') or hits[0]['hex']}", 5000)
-        self.known.update((a["hex"], a) for a in hits)
+        self._remember(hits)
         payload = json.dumps({"aircraft": hits, "source": self.source.name, "merge": True})
         self.js(f"App.update({payload}); App.focus({json.dumps(hits[0]['hex'])})")
 

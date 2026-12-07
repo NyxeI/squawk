@@ -38,12 +38,16 @@ started. The user has run the app and said it "looks good already".
   ~2.4 MB), made by the new `ui_checks.py readme DIR` mode from `--mock` data (no checks; picks a
   routed airliner on a wide mock orbit, cuts the round shot to a circle with transparent corners).
   Re-run it after visible UI changes. Photos stay off in the shots (the mock photo is a gradient).
-- **Found, not fixed:** `_lookup_route` reads the callsign from `self.known` (only the latest
-  poll). Clicking an aircraft the page still shows but the last fetch didn't return (e.g. right
-  after Overwatch moved the fetch area) shows the route as "unknown". The readme mode orders its
-  scenes around it. Fix idea: let the page send the callsign it shows, or keep the last known
-  record per hex.
-- Pushed to main; GitHub rendering not checked by Claude.
+- Pushed to main (730bc0a); GitHub rendering not checked by Claude.
+- **Route bug found on the way, fixed after (user: "fix the route bug"):**
+  `_lookup_route` read the callsign from `self.known`, which held only the latest poll. Clicking
+  an aircraft the page still showed but the last fetch hadn't returned (e.g. after Overwatch
+  moved the fetch area) showed the route as "unknown". Now `known` keeps each aircraft for
+  `KNOWN_TTL_S` = 60 s after a fetch or search last returned it (`_remember()`, pruned on each
+  successful fetch), the same as the page's `PRUNE_AFTER_MS`. New `interaction` check (43): a poll
+  without the aircraft, then select it, route is "ok" (failed before the fix). pytest 104;
+  `interaction`, `round`, `radar`, `security` pass. Also confirmed in the original Overwatch
+  scenario. Not tried live.
 
 ## Settings window in tabs (2026-12-07, released in v0.7.1)
 
