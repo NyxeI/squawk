@@ -1,7 +1,77 @@
-# Squawk
+<p align="center"><img src="packaging/squawk.svg" width="96" alt=""></p>
 
-A desktop app for Linux and Windows that shows live aircraft on a map. It uses only free, community
-ADS-B data and needs no API keys.
+<h1 align="center">Squawk</h1>
+
+<p align="center">
+  <b>Live air traffic on your desktop, on a map or on a radar scope.</b><br>
+  For Linux, Windows and the Raspberry Pi. Free community ADS-B data, no account, no API key.
+</p>
+
+![Map view: aircraft over western Germany, coloured by altitude. The selected Boeing 777 shows the path it has flown, its route to Paris as a dashed line, and its details in the panel on the right.](docs/screenshots/map.jpg)
+
+Squawk shows the aircraft flying near you right now. Click one to see what it is, where it is
+going and the path it has flown since takeoff. Switch to the radar view and the same traffic looks
+like an air traffic controller's screen. Put an Overwatch pin on your house, and Squawk watches
+the sky above it and zooms in on whatever flies over.
+
+The positions come from ADS-B receivers run by volunteers and shared by free community networks
+(adsb.fi, adsb.lol, airplanes.live, OpenSky). Squawk needs no account, sends no telemetry, and
+asks the servers only for a deliberately blurred area, so they don't learn exactly where you are
+looking.
+
+*About the name: a squawk is the four-digit code a pilot sets on the transponder. 7700 means
+emergency, and Squawk shows such aircraft in red.*
+
+## Highlights
+
+- **Details for every aircraft:** type, registration, operator, altitudes, speeds, wind and
+  outside temperature (as far as the transponder sends them), the likely route, and the flight
+  path since takeoff, coloured by altitude.
+- **Radar view:** targets with leader lines and data blocks, range rings around the nearest real
+  area control centre, on a dimmed map or a black scope.
+- **Overwatch:** watches a spot for you and locks on to the closest aircraft, or first to a
+  military jet or an emergency if you ask it to.
+- **What a squawk means:** hover a code to see who assigns it in that region (UK, Germany,
+  Europe, USA).
+- **Round screens:** a layout for 720×720 round displays, made for a kiosk on a Raspberry Pi.
+- **Private by design:** blurred area queries, proxy and Tor support that fails closed, secrets
+  in the system keyring, a locked-down map page.
+
+<table>
+  <tr>
+    <td width="50%"><img src="docs/screenshots/radar.png" alt="Radar view on a dimmed dark map: green targets with leader lines and data blocks, range rings around Langen ACC, the selected flight highlighted in white."><br>
+      <b>Radar view</b> on the dimmed map. Each data block shows callsign, flight level with a
+      climb or descent arrow, and ground speed.</td>
+    <td width="50%"><img src="docs/screenshots/scope.png" alt="Black radar scope with only coastlines and borders, range rings and bearing lines around Maastricht UAC, green data blocks."><br>
+      <b>Black scope:</b> only coastlines and borders, no map tiles downloaded. Here the rings
+      centre on Maastricht UAC.</td>
+  </tr>
+  <tr>
+    <td><img src="docs/screenshots/overwatch.jpg" alt="Overwatch: a dashed watch circle east of Frankfurt; the aircraft passing over the pin is tracked and its details are open."><br>
+      <b>Overwatch</b> with the whole watch circle in view. It has picked the aircraft passing
+      over the pin, which is also inside the 1 km <i>Overhead</i> circle.</td>
+    <td align="center"><img src="docs/screenshots/round.png" width="62%" alt="Round screen: the map inside a circle, a menu button at the top, the selected flight's altitude, speed, track and squawk in a band at the bottom."><br>
+      <b>Round screen:</b> everything stays inside the circle, and the details fill a band over
+      the bottom third.</td>
+  </tr>
+</table>
+
+<sub>Screenshots from <code>--mock</code> mode: simulated traffic around Frankfurt, invented
+routes. Map © OpenStreetMap contributors.</sub>
+
+## Quick start
+
+```sh
+git clone https://github.com/NyxeI/squawk.git && cd squawk
+./install.sh        # Linux; for Windows see "Install" below
+squawk --mock       # a demo with simulated traffic, no data source needed
+squawk              # live traffic from adsb.fi
+```
+
+Then drag and zoom the map to your area. Click an aircraft for its details, press `Ctrl+R` for the
+radar view, and right-click a spot to place the Overwatch pin (`Ctrl+O` turns it on).
+
+## Features
 
 - Live map. Aircraft icons are rotated to their track and colored by altitude
   (ground grey → orange → green → blue → purple).
@@ -268,7 +338,8 @@ search and Esc (`interaction`), the radar look (`radar`), the round-screen layou
 (`round`), a simulated outage (`outage`),
 2,000 aircraft (`perf`, and `perf-radar` with `RADAR_BG=dark|black`), attacks
 on the page such as hostile API text, file access and navigation (`security`), and a real
-source (`live adsb.lol`). The usage is in the file header.
+source (`live adsb.lol`). The usage is in the file header. Mode `readme` checks nothing; it
+stages the scenes for the screenshots above and saves them (`… readme docs/screenshots`).
 
 Project status, findings about the data sources, and open items: [STATUS.md](STATUS.md).
 

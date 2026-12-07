@@ -5,6 +5,7 @@ Usage (from the repo root):
   QT_QPA_PLATFORM=offscreen PYTHONPATH=. python tools/ui_checks.py MODE [SOURCE] SCREENSHOT_DIR
 MODE: interaction | outage (~100 s) | perf (2,000 aircraft) | perf-radar | radar (radar look)
       | round (720×720 round screen, touch) | security | live SOURCE (real network)
+      | readme (no checks: saves the README screenshots, e.g. to docs/screenshots)
 Keep your own settings and tile cache untouched with a throwaway profile:
   Linux and Windows: SQUAWK_PROFILE_DIR=DIR (settings, web profile and cache below DIR)
   Linux only:        XDG_CONFIG_HOME / XDG_DATA_HOME / XDG_CACHE_HOME (ignored on Windows)
@@ -49,7 +50,8 @@ def check(name, cond, info=""):
 
 args = {"interaction": ["--mock"], "outage": ["--mock", "--mock-outage", "8:45"],
         "perf": ["--mock", "--mock-count", "2000"], "perf-radar": ["--mock", "--mock-count", "2000"],
-        "radar": ["--mock"], "round": ["--mock"], "security": ["--mock"], "live": []}[mode]
+        "radar": ["--mock"], "round": ["--mock"], "security": ["--mock"], "live": [],
+        "readme": ["--mock"]}[mode]
 w = MainWindow(parse_args(args))
 if mode == "interaction":
     w.settings.photo_source = "airport-data"  # --mock: simulated photos, no network
@@ -827,6 +829,77 @@ if mode == "security":
         log("expected (probe) errors dropped:", len(before) - len(w.page.js_errors))
     at(10, drop_expected_errors)
     END = 10.5
+
+
+# ------------------------------------------------------------------ readme (screenshots only)
+if mode == "readme":
+    from PySide6.QtGui import QBrush, QImage, QPainter
+
+    from squawk.sources.routes import MockRoutes
+    ctx = {}
+
+    def hero():
+        # a routed airliner on a wide mock orbit (its trail is a gentle arc), left of the panel
+        mr = MockRoutes()
+        cands = [t.base["hex"] for t in sorted(w.source.tracks, key=lambda t: -t.r)
+                 if not t.base["on_ground"] and (t.base.get("alt_ft") or 0) > 20000
+                 and mr.fetch(t.base.get("callsign") or "")]
+        js(f"""const d = App._debug(), m = d.map;
+               for (const h of {json.dumps(cands)}) {{ const e = d.store.get(h); if (!e) continue;
+                 const p = m.latLngToContainerPoint([e.d.lat, e.d.lon]);
+                 if (p.x > 250 && p.x < 800 && p.y > 150 && p.y < 600) {{ App.select(h); return h; }} }}
+               return null;""", lambda h: (ctx.update(hex=h), log("hero", h)))
+
+    def round_shot(name):
+        """The 720×720 window cut to the circle the round screen shows, corners transparent."""
+        src = w.grab().toImage()
+        out = QImage(src.size(), QImage.Format_ARGB32)
+        out.fill(0)
+        p = QPainter(out)
+        p.setRenderHint(QPainter.Antialiasing)
+        p.setPen(Qt.NoPen)
+        p.setBrush(QBrush(src))
+        p.drawEllipse(out.rect())
+        p.end()
+        out.save(f"{SHOTS}/{name}.png")
+
+    def overwatch():
+        # pin on an airliner well away from FRA, so the pick isn't a plane parked at the airport
+        from squawk.sources.base import distance_nm
+        a = next(a for a in w.known.values() if not a["on_ground"] and (a.get("alt_ft") or 0) > 8000
+                 and 35 < distance_nm(50.04, 8.56, a["lat"], a["lon"]) < 60)
+        w.radar_action.setChecked(False)
+        w._on_overwatch_pinned(a["lat"], a["lon"])
+        w._on_overwatch_centered(True)
+        w.ow_action.setChecked(True)
+
+    def round_on():
+        w.radar_action.setChecked(False)
+        w.settings.round_screen = True
+        w._apply_display()
+        w.resize(720, 720)
+
+    def scope_on():
+        w._leave_round()
+        w.resize(1280, 800)
+        w.settings.radar_background = "black"
+        w.radar_action.setChecked(True)
+
+    at(5, hero)
+    at(9, lambda: w.grab().save(f"{SHOTS}/map.jpg", None, 90))
+    at(9.5, lambda: w.radar_action.setChecked(True))
+    at(11, lambda: shot("radar"))
+    at(11.5, round_on)
+    # select again after the resize, so the round layout places it above the details band
+    at(12.5, lambda: js(f"App.deselect(); App.select({json.dumps(ctx['hex'])}); return 1", lambda _: None))
+    at(15, lambda: round_shot("round"))
+    at(15.5, scope_on)
+    at(16.5, lambda: js("App.deselect(); App._debug().map.setView([50.9, 6.6], 8, {animate: false}); return 1",
+                        lambda _: None))
+    at(19, lambda: shot("scope"))
+    at(19.5, overwatch)
+    at(23, lambda: w.grab().save(f"{SHOTS}/overwatch.jpg", None, 90))
+    END = 23.5
 
 
 def run():
