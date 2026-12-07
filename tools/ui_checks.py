@@ -343,6 +343,15 @@ if mode == "interaction":
                         lambda hidden: check("◎ hidden while Overwatch is on", hidden is True, hidden)))
     at(46.5, lambda: w.radar_action.setChecked(True))
     at(47.5, lambda: (shot("4c-overwatch-standby-radar"), w.radar_action.setChecked(False)))
+    # the user zooms and drags: the next step recentres on the pin but keeps their zoom
+    at(47.6, lambda: js("""const m = App._debug().map, z = m.getZoom() + 2;
+                           m.setZoom(z, {animate: false}); m.panBy([150, 90], {animate: false});
+                           m.fire('resize'); return z;""", lambda z: ow_template.update(myzoom=z)))
+    at(47.95, lambda: js("""const d = App._debug(), m = d.map;
+                            return {zoom: m.getZoom(), standby: d.ow.standby,
+                                    off: m.latLngToContainerPoint(d.ow.pin).distanceTo(m.getSize().divideBy(2))};""",
+                         lambda s: check("standby: the user's zoom stays, the map still recentres on the pin",
+                                         s["standby"] and s["zoom"] == ow_template.get("myzoom") and s["off"] < 3, s)))
     at(48, lambda: w.ow_action.setChecked(False))
     # ◎ button: back to the pin (still mid-Atlantic) after looking elsewhere
     at(49.1, lambda: js("App._debug().map.setView([50, 8], 9, {animate: false}); return 1", lambda _: None))

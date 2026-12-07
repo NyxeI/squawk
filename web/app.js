@@ -101,6 +101,8 @@ const App = (() => {
       c.toggle("z-mid", z === 7);
     };
     map.on("zoomend", zoomClass);
+    // shortcut: a zoom Leaflet drops mid-animation also counts as the user's; harmless, ⌖ resets it
+    map.on("zoomend", () => { if (ow.on && map.getZoom() !== owZoom) ow.userZoom = true; });
     zoomClass();
     Scope.init();
     map.on("zoomend", () => { if (isRadar()) for (const e of store.values()) render(e); });
@@ -753,7 +755,10 @@ const App = (() => {
   // cfg from Python: {on, pin: [lat, lon] | null, radius_nm, zoom, centered,
   //                   circles: [{name, radius_m, priority}], triggers: ["military", ...]}
   let ow = {on: false, pin: null, radius_nm: 25, zoom: 11, circles: [], triggers: [],
-            target: null, standby: false, manual: null};
+            target: null, standby: false, manual: null, userZoom: false};
+  let owZoom = null;  // the zoom Overwatch last set; any other zoom change while it runs is the user's
+  // Overwatch's own choice z, or the current zoom once the user zoomed (until a mode change)
+  const owZoomTo = (z) => (owZoom = ow.userZoom ? map.getZoom() : z);
   const OW_TRIGGERS = {
     military: (d) => d.military, fastjet: (d) => d.category === "A6",
     supersonic: (d) => d.mach != null && d.mach >= 1, emergency: (d) => d.emergency,
@@ -786,7 +791,7 @@ const App = (() => {
   // round screen with the details band open, in the part above the band (like viewCentre).
   function fitPin() {
     const band = disp.round && !!selected;
-    const z = map.getBoundsZoom(L.latLng(ow.pin).toBounds(2 * ow.radius_nm * NM).pad(band ? 0.4 : 0.25));
+    const z = owZoomTo(map.getBoundsZoom(L.latLng(ow.pin).toBounds(2 * ow.radius_nm * NM).pad(band ? 0.4 : 0.25)));
     const c = band ? viewCentre(ow.pin, z) : L.latLng(ow.pin);
     if (map.getZoom() !== z || map.latLngToContainerPoint(c).distanceTo(map.getSize().divideBy(2)) > 2) map.setView(c, z);
   }
@@ -796,13 +801,14 @@ const App = (() => {
     const key = (o) => JSON.stringify([o.pin, o.radius_nm, o.on, o.circles, o.triggers]);
     const before = key(ow), wasCentred = !!ow.centered;
     Object.assign(ow, cfg);
+    if (key(ow) !== before || wasCentred !== !!ow.centered) ow.userZoom = false;  // mode change: Overwatch zooms again
     if (key(ow) !== before) {  // start over; drop the selection only if Overwatch made it
       const ours = ow.target && ow.target === selected;
       ow.target = null; ow.standby = false; ow.manual = null;
       if (ours) deselect();  // after the reset: deselect() picks again with the new settings
     }
     const t = wasCentred && !ow.centered && ow.on && ow.target && store.get(ow.target);
-    if (t) map.setView(viewCentre([t.d.lat, t.d.lon], ow.zoom), ow.zoom);  // Centred off: back to tracking
+    if (t) { const z = owZoomTo(ow.zoom); map.setView(viewCentre([t.d.lat, t.d.lon], z), z); }  // Centred off: back to tracking
     owLayer.clearLayers();
     if (pinControl) pinControl.getContainer().hidden = !ow.pin || ow.on;
     if (centredControl) {
@@ -878,7 +884,7 @@ const App = (() => {
       if (best.d.hex !== ow.target) {  // lock on
         ow.target = best.d.hex;
         ow.standby = false;
-        if (!ow.centered) map.setView(viewCentre(pos, ow.zoom), ow.zoom);
+        if (!ow.centered) { const z = owZoomTo(ow.zoom); map.setView(viewCentre(pos, z), z); }
         select(best.d.hex, true);
         if (bestWhy) toast(`Overwatch: ${label(best.d)} ${bestWhy}`);
       } else if (!ow.centered) map.panTo(viewCentre(pos));
