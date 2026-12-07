@@ -117,7 +117,7 @@ radar view, and right-click a spot to place the Overwatch pin (`Ctrl+O` turns it
      checkbox in Settings), the map stays on the whole watch circle instead: the aircraft is
      still picked and its details open, but Squawk doesn't zoom in or follow it.
      Once you zoom yourself, Overwatch keeps your zoom in every mode and only moves the map;
-     toggling ⌖ or switching Overwatch off and on lets it pick the zoom again.
+     toggling ⌖, switching Overwatch off and on or changing *Tracking zoom* lets it pick the zoom again.
   3. To look around freely, switch Overwatch off; the pin stays for next time. The ◎ button
      under the zoom buttons brings the map back to the pin with the whole watch circle in view
      (shown only while Overwatch is off; when it is on, Overwatch decides where the map goes).

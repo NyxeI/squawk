@@ -799,9 +799,10 @@ const App = (() => {
   function setOverwatch(cfg) {
     // Centred is left out: it changes only the view, so the target and a tapped pick stay
     const key = (o) => JSON.stringify([o.pin, o.radius_nm, o.on, o.circles, o.triggers]);
-    const before = key(ow), wasCentred = !!ow.centered;
+    const before = key(ow), wasCentred = !!ow.centered, zoomWas = ow.zoom;
     Object.assign(ow, cfg);
-    if (key(ow) !== before || wasCentred !== !!ow.centered) ow.userZoom = false;  // mode change: Overwatch zooms again
+    // mode or Tracking zoom changed: Overwatch zooms again
+    if (key(ow) !== before || wasCentred !== !!ow.centered || ow.zoom !== zoomWas) ow.userZoom = false;
     if (key(ow) !== before) {  // start over; drop the selection only if Overwatch made it
       const ours = ow.target && ow.target === selected;
       ow.target = null; ow.standby = false; ow.manual = null;

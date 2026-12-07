@@ -34,13 +34,14 @@ started. The user has run the app and said it "looks good already".
 - User: with Centred on, zooming in was undone at every refresh. `fitPin()` re-fitted the circle
   zoom on each `overwatchStep()` (Centred and standby), and every lock-on jumped to `ow.zoom`.
   User decision: "your zoom sticks". Overwatch picks the zoom until the user zooms, then only
-  pans. A mode change (⌖ toggled, Overwatch off/on, pin/radius/circles/triggers changed)
-  hands zoom back. A Settings save that changes nothing keeps it.
+  pans. A mode change (⌖ toggled, Overwatch off/on, pin/radius/circles/triggers or Tracking
+  zoom changed) hands zoom back. A Settings save that changes nothing keeps it.
 - JS: `ow.userZoom`, `owZoom` (the zoom Overwatch last set) and `owZoomTo(z)`, used by `fitPin()`,
   lock-on and ⌖ off. A `zoomend` with a different zoom while Overwatch is on counts as the
   user's (wheel, buttons, pinch, search `focus()`). Known limit (`shortcut:` comment): a zoom
   that Leaflet drops mid-animation also counts as the user's.
-- Check (interaction): "standby: the user's zoom stays, the map still recentres on the pin".
+- Check (interaction): "standby: the user's zoom stays, the map still recentres on the pin";
+  the ◎ check now starts at zoom 12, so it fails if Overwatch off doesn't drop the user's zoom.
   pytest, `interaction` and `round` pass. The lock-on path with the user's zoom has no
   dedicated check.
 

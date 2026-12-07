@@ -353,8 +353,9 @@ if mode == "interaction":
                          lambda s: check("standby: the user's zoom stays, the map still recentres on the pin",
                                          s["standby"] and s["zoom"] == ow_template.get("myzoom") and s["off"] < 3, s)))
     at(48, lambda: w.ow_action.setChecked(False))
-    # ◎ button: back to the pin (still mid-Atlantic) after looking elsewhere
-    at(49.1, lambda: js("App._debug().map.setView([50, 8], 9, {animate: false}); return 1", lambda _: None))
+    # ◎ button: back to the pin (still mid-Atlantic) after looking elsewhere; zoom 12 is too close
+    # for the circle, so this also checks that Overwatch off dropped the user's zoom from 47.6
+    at(49.1, lambda: js("App._debug().map.setView([50, 8], 12, {animate: false}); return 1", lambda _: None))
     at(49.3, lambda: js("document.querySelector('.pin-control a').click(); return 1", lambda _: None))
     at(49.45, lambda: js("""const d = App._debug(), m = d.map, c = document.querySelector('.pin-control');
                             return {shown: !c.hidden && c.offsetWidth > 0,
