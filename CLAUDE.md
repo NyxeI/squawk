@@ -127,6 +127,11 @@ Dependencies on this machine come from Arch packages: `pyside6`, `qt6-webengine`
 - Qt widgets: once a widget has a stylesheet, palettes set on its parents are ignored. The
   Settings window, ☰ menu and radar toolbar are coloured with QSS (`_qss()` in `app.py`);
   `TOKENS` there mirrors the colours in `web/style.css`.
+- `QTabWidget.setTabBar()`: Qt turns `drawBase` off only for the bar it makes itself; a custom
+  bar needs `setDrawBase(False)`, or a line runs along the top of the tabs.
+- Animations in `ui_checks`: wait with `settle()` (stops the step timer; a bare `QTest.qWait`
+  runs later steps inside the current one). Offscreen `grab()` of the web view can return an
+  old frame: to look at a mid-animation frame, pause it (`a.pause(); a.currentTime = t`).
 - `fetch`/XHR are blocked by the CSP (`connect-src 'none'`): bundled data is shipped as a
   `.js` file and loaded with a `<script>` element (see `Scope.loadCoast`).
 

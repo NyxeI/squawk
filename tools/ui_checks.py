@@ -96,6 +96,13 @@ def state(cb):
     js(STATE_JS, cb)
 
 
+def settle(ms):
+    """Let Qt animations run, without running the next steps inside this one."""
+    timer.stop()
+    QTest.qWait(ms)
+    timer.start()
+
+
 def settings_check(side, tag):
     """Settings window at SIDE px (round screens: 480): every tab narrower than its scroll area,
     or controls end up under the scrollbar; labels level with their control."""
@@ -105,11 +112,16 @@ def settings_check(side, tag):
     dlg = SettingsDialog(w.settings, w)
     dlg.resize(side, side)
     dlg.show()
-    over, skew = {}, {}
+    over, skew, motion = {}, {}, {}
+    bar = dlg.tabs.tabBar()
     for i in range(dlg.tabs.count()):
         dlg.tabs.setCurrentIndex(i)
         app.processEvents()
         sc, name = dlg.tabs.widget(i), dlg.tabs.tabText(i)
+        moving = sc.graphicsEffect() is not None
+        settle(300)
+        if i:  # the first tab is already current: nothing to animate
+            motion[name] = (moving, sc.graphicsEffect() is None, sc.pos().x(), bar.line.geometry() == bar.target())
         if sc.widget().minimumSizeHint().width() > sc.viewport().width():
             over[name] = (sc.widget().minimumSizeHint().width(), sc.viewport().width())
         form = sc.widget().layout()
@@ -127,6 +139,8 @@ def settings_check(side, tag):
     check(f"settings {side} px: no tab wider than its scroll area, tab bar fits",
           not over and dlg.tabs.tabBar().sizeHint().width() <= dlg.tabs.width(), over)
     check(f"settings {side} px: row labels level with their control", not skew, skew)
+    check(f"settings {side} px: a new tab fades and slides in, then settles under its underline",
+          all(m == (True, True, 0, True) for m in motion.values()), motion)
     check(f"settings {side} px: shows the current settings",
           dlg.style.currentData() == w.settings.style and dlg.round.isChecked() == w.settings.round_screen
           and dlg.ow_radius.value() == w.settings.overwatch_radius)
@@ -231,12 +245,23 @@ if mode == "interaction":
                                         n == [0, 0, True, True], n)))
     # a poll without the aircraft (e.g. the fetch area moved): the page still shows it, and
     # selecting it must still find its callsign for the route
+    # getAnimations() flushes styles, so it sees what select() just started
+    MOTION_JS = """App.select(%s);
+        const a = document.getAnimations();
+        return {ring: a.some((x) => x.animationName === 'acquire'),
+                panel: a.filter((x) => x.effect.target.id === 'panel').map((x) => x.transitionProperty).sort()};"""
     at(20.4, lambda: (w._on_fetch_done(w.gen, [a for h, a in w.known.items() if h != ctx["hex"]]),
-                      js(f"App.select({json.dumps(ctx['hex'])}); return 1", lambda _: None)))
+                      js(MOTION_JS % json.dumps(ctx["hex"]), lambda r: check(
+                          "select: ring closes in, panel fades and slides in",
+                          r["ring"] and r["panel"] == ["opacity", "translate"], r))))
     at(20.9, lambda: js(f"""const e = App._debug().store.get({json.dumps(ctx['hex'])});
                             return {{sel: App.stats().selected, route: e && e.route && e.route.state}};""",
                         lambda r: check("route found for an aircraft missing from the last poll",
                                         r["sel"] == ctx["hex"] and r["route"] == "ok", r)))
+    at(20.95, lambda: js("App.setStyle({motion: false}); App.deselect(); document.body.offsetWidth;"
+                         + (MOTION_JS % json.dumps(ctx["hex"])).replace("return", "App.setStyle({motion: true}); return", 1),
+                         lambda r: check("Animations off: no ring, no panel transition",
+                                         not r["ring"] and not r["panel"], r)))
     at(21, lambda: w.search("mayday1"))
     at(24, lambda: state(lambda s: (
         check("search selects + pans to MAYDAY1", s["panel"] and s["callsign"] == "MAYDAY1", s),
@@ -403,7 +428,6 @@ if mode == "interaction":
     at(56.2, lambda: js("const e = App._debug().store.get('f00010'); return [e.course, e.rot.style.transform]",
                         lambda r: check("icon without track points along its movement (SE)",
                                         r and 130 < r[0] < 140 and "rotate(135deg)" in r[1], r)))
-    at(56.3, lambda: settings_check(720, "desktop"))
     if sys.platform != "win32":  # killing the page process: not tried on Windows
         def kill_page():
             import os
@@ -414,7 +438,8 @@ if mode == "interaction":
         at(61, lambda: js("return {...App.stats(), map: !!App._debug().map}", lambda r: check(
             "page process killed -> page reloaded with aircraft", w.js_ready and r and r["map"]
             and r["count"] > 0, r)))
-    END = 61.5
+    at(61.2, lambda: settings_check(720, "desktop"))  # last: it waits for each tab's animation (~1.2 s)
+    END = 63
 
 # ------------------------------------------------------------------ round screen (720×720)
 elif mode == "round":

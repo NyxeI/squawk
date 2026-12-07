@@ -12,15 +12,17 @@ import sys
 import time
 from pathlib import Path
 
-from PySide6.QtCore import QObject, QPoint, QRunnable, QThreadPool, QTimer, QUrl, Qt, Signal
+from PySide6.QtCore import (QEasingCurve, QObject, QParallelAnimationGroup, QPoint, QPropertyAnimation,
+                            QRect, QRunnable, QThreadPool, QTimer, QUrl, Qt, Signal)
 from PySide6.QtGui import QDesktopServices, QFontDatabase, QIcon, QKeySequence, QShortcut
 from PySide6.QtWebChannel import QWebChannel
 from PySide6.QtWebEngineCore import QWebEnginePage, QWebEngineProfile, QWebEngineSettings
 from PySide6.QtWebEngineWidgets import QWebEngineView
 from PySide6.QtWidgets import (QAbstractSpinBox, QApplication, QCheckBox, QComboBox, QDialog,
-                               QDialogButtonBox, QDoubleSpinBox, QFormLayout, QFrame, QGridLayout,
-                               QLabel, QLineEdit, QMainWindow, QMenu, QScrollArea, QSizePolicy,
-                               QSpinBox, QTabWidget, QToolBar, QVBoxLayout, QWidget)
+                               QDialogButtonBox, QDoubleSpinBox, QFormLayout, QFrame,
+                               QGraphicsOpacityEffect, QGridLayout, QLabel, QLineEdit, QMainWindow,
+                               QMenu, QScrollArea, QSizePolicy, QSpinBox, QTabBar, QTabWidget,
+                               QToolBar, QVBoxLayout, QWidget)
 
 from squawk import USER_AGENT, __version__
 from squawk.backoff import Backoff, quota_interval
@@ -75,7 +77,6 @@ def overlay_style(w: QWidget, px: int = 12):
         QTabBar::tab {{ background: transparent; color: {t[MID]}; padding: 6px 12px 5px;
                         border: none; border-bottom: 2px solid transparent; }}
         QTabBar::tab:hover, QTabBar::tab:selected {{ color: {t[TEXT]}; }}
-        QTabBar::tab:selected {{ border-bottom-color: {t[TEXT]}; }}
         QTabBar::tab:focus {{ background: {t[RAISE]}; }}""")
 
 
@@ -210,11 +211,50 @@ class Page(QWebEnginePage):
 
 
 # ---------------------------------------------------------------- settings dialog
+MOTION_MS = 220  # = the move duration in web/style.css ("motion" section)
+
+
+def _ease(target, prop: bytes, start, end, ms: int) -> QPropertyAnimation:
+    return QPropertyAnimation(target, prop, startValue=start, endValue=end, duration=ms,
+                              easingCurve=QEasingCurve.OutCubic)
+
+
+class _TabBar(QTabBar):
+    """The selected tab's underline (the 2 px border slot from overlay_style) glides to the new tab."""
+
+    def __init__(self, ms: int):
+        super().__init__()
+        self.setDrawBase(False)  # as on QTabWidget's own bar; with it, a line ran along the top
+        self.ms = ms
+        self.line = QFrame(self)
+        self.line.setStyleSheet(f"background: {TOKENS[TEXT]}")
+        self.anim = None
+        self.currentChanged.connect(self._glide)
+
+    def target(self) -> QRect:
+        r = self.tabRect(self.currentIndex())
+        return QRect(r.left(), r.bottom() - 1, r.width(), 2)
+
+    def _glide(self):
+        if self.anim:
+            self.anim.stop()
+        self.anim = _ease(self.line, b"geometry", self.line.geometry(), self.target(), self.ms)
+        self.anim.start()
+
+    def resizeEvent(self, e):  # the tabs moved (window resized, font set): follow at once
+        super().resizeEvent(e)
+        if self.anim:
+            self.anim.stop()
+        self.line.setGeometry(self.target())
+
+
 class SettingsDialog(QDialog):
     def __init__(self, settings: Settings, parent=None):
         super().__init__(parent)
         self.setWindowTitle("Squawk settings")
+        self.ms = MOTION_MS if settings.animations else 0
         self.tabs = QTabWidget()
+        self.tabs.setTabBar(_TabBar(self.ms))
         outer = QVBoxLayout(self)
         outer.addWidget(self.tabs)
 
@@ -272,6 +312,9 @@ class SettingsDialog(QDialog):
         self.round = QCheckBox("On", checked=settings.round_screen)
         form.addRow("Round screen", with_note(
             self.round, "No toolbar or status bar; the ☰ button opens the menu."))
+        self.animations = QCheckBox("On", checked=settings.animations)
+        form.addRow("Animations", with_note(
+            self.animations, "Turn off on slow hardware, e.g. a Raspberry Pi."))
 
         # ---- Overwatch
         form = page("Overwatch")
@@ -377,6 +420,8 @@ class SettingsDialog(QDialog):
         for wdg in self.findChildren(QWidget):
             if isinstance(wdg, (QComboBox, QAbstractSpinBox)):
                 wdg.setSizePolicy(QSizePolicy.Fixed, QSizePolicy.Fixed)
+        self.tab, self.tab_anim = 0, None
+        self.tabs.currentChanged.connect(self._tab_in)  # after the pages: building them doesn't animate
         # Opens on the first field; Tab still reaches the tab bar, clicks don't leave it focused
         self.tabs.tabBar().setFocusPolicy(Qt.TabFocus)
         self.style.setFocus()
@@ -402,6 +447,26 @@ class SettingsDialog(QDialog):
             for r in range(f.rowCount()):
                 if (it := f.itemAt(r, QFormLayout.LabelRole)) and it.widget():
                     it.widget().setMaximumHeight(line)
+
+    def _tab_in(self, i: int):
+        """The new tab slides 16 px in from the side it lies on and fades in."""
+        step, self.tab = (16 if i > self.tab else -16), i
+        if self.tab_anim:  # a quick second click: finish the last one first
+            self.tab_anim.setCurrentTime(self.tab_anim.totalDuration())
+        if not self.ms:
+            return
+        page = self.tabs.widget(i)
+        fx = QGraphicsOpacityEffect(page)
+        page.setGraphicsEffect(fx)
+        g = self.tab_anim = QParallelAnimationGroup(self)
+        g.addAnimation(_ease(fx, b"opacity", 0.0, 1.0, self.ms))
+        g.addAnimation(_ease(page, b"pos", page.pos() + QPoint(step, 0), page.pos(), self.ms))
+
+        def done():  # no effect left: text stays crisp and nothing is cached as a pixmap
+            page.setGraphicsEffect(None)
+            self.tab_anim = None
+        g.finished.connect(done)
+        g.start()
 
     def _check_and_accept(self):
         url = self.proxy.text().strip()
@@ -835,6 +900,7 @@ class MainWindow(QMainWindow):
             self.settings.radar_background = dlg.background.currentData()
             self.settings.range_rings = dlg.rings.isChecked()
             self.settings.round_screen = dlg.round.isChecked()
+            self.settings.animations = dlg.animations.isChecked()
             self.settings.overwatch_radius = dlg.ow_radius.value()
             self.settings.overwatch_zoom = dlg.ow_zoom.value()
             self.settings.overwatch_centered = dlg.ow_centered.isChecked()

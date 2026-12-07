@@ -180,6 +180,16 @@ class Settings:
         self.q.setValue("display/round", bool(v))
 
     @property
+    def animations(self) -> bool:
+        """Short transitions (Settings tabs, details panel, selection ring). Off for slow
+        hardware such as a Raspberry Pi in software rendering."""
+        return self.q.value("display/animations", True, bool)
+
+    @animations.setter
+    def animations(self, v: bool):
+        self.q.setValue("display/animations", bool(v))
+
+    @property
     def photo_source(self) -> str:
         """Aircraft photos: "off" (default; a lookup names the selected aircraft to the
         provider), "airport-data" or "planespotters"."""
@@ -196,7 +206,7 @@ class Settings:
     def display(self) -> dict:
         """What the page needs: passed to App.init / App.setStyle."""
         return {"style": self.style, "background": self.radar_background,
-                "rings": self.range_rings, "round": self.round_screen}
+                "rings": self.range_rings, "round": self.round_screen, "motion": self.animations}
 
     # ------------------------------------------------------------ Overwatch
     # Pin + radius: the closest aircraft inside the circle gets tracked. The exact pin stays in

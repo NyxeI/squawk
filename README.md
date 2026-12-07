@@ -147,6 +147,11 @@ radar view, and right-click a spot to place the Overwatch pin (`Ctrl+O` turns it
   are a solid band over the bottom third (scroll by touch), and a selected aircraft is shown
   above it.
   *Leave round screen mode* in the menu brings the toolbar back.
+- **Animations** (*Settings… → Display*, on by default): short transitions when you switch
+  Settings tabs, open or close the details panel, or select an aircraft (a ring closes in
+  on it). Turn them off on slow hardware such as a Raspberry Pi. They also stay off when
+  your system asks for reduced motion, where the web view can see that setting (Windows,
+  usually not Linux).
 
 ## Install
 
@@ -170,6 +175,8 @@ reuses it. Otherwise PySide6 is installed from PyPI. The launcher goes to
 32-bit ARM. On Raspberry Pi OS 11 (bullseye), first run
 `sudo apt install python3-venv libxcb-cursor0 libnss3 libxkbcommon-x11-0`. pip then picks
 PySide6 6.7, the newest build that runs on bullseye's older system libraries.
+Turn off *Settings… → Display → Animations* there: the Pi draws the map in software and
+animations come out choppy.
 
 ### Windows
 

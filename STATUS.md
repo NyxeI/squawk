@@ -1,6 +1,6 @@
 # Squawk — project status
 
-Last updated: **2026-12-07** (README intro + screenshots; before that release v0.7.1: Settings window rebuilt as tabs; before that release v0.7.0: round screen, Pi support, Overwatch Centred + ◎ ⌖ buttons, grayscale controls; its last parts were the review fixes: ⌖ keeps a tapped pick, round-screen Centred/overlay fixes, menu font, history cache, page crash reload, dead code removed; before that UI polish: one overlay style incl. Settings window, dark radar chrome, round key figures; Overwatch *Centred* option; before that ◎ centre-on-pin button, shown only with Overwatch off; before that icon direction without track + Overwatch follows a tapped aircraft, commit 52a053c; round-screen mode + standby re-centring, commit d29ad28; Raspberry Pi OS bullseye support, commit 27b1efe; release v0.6.1: Overwatch inner circles + triggers; before that v0.6.0: Overwatch mode and regional squawk meanings; before that v0.5.0, hover explanations in the details panel; the 3D work is stashed as `stash@{0}` "view-3d wip 2", restore with `git switch view-3d && git stash pop`). Before that: 2026-12-03, fifth session (details panel, altitude trail, photos; release v0.4.0). Version **0.7.1**, public remote
+Last updated: **2026-12-07** (subtle animations; before that README intro + screenshots; before that release v0.7.1: Settings window rebuilt as tabs; before that release v0.7.0: round screen, Pi support, Overwatch Centred + ◎ ⌖ buttons, grayscale controls; its last parts were the review fixes: ⌖ keeps a tapped pick, round-screen Centred/overlay fixes, menu font, history cache, page crash reload, dead code removed; before that UI polish: one overlay style incl. Settings window, dark radar chrome, round key figures; Overwatch *Centred* option; before that ◎ centre-on-pin button, shown only with Overwatch off; before that icon direction without track + Overwatch follows a tapped aircraft, commit 52a053c; round-screen mode + standby re-centring, commit d29ad28; Raspberry Pi OS bullseye support, commit 27b1efe; release v0.6.1: Overwatch inner circles + triggers; before that v0.6.0: Overwatch mode and regional squawk meanings; before that v0.5.0, hover explanations in the details panel; the 3D work is stashed as `stash@{0}` "view-3d wip 2", restore with `git switch view-3d && git stash pop`). Before that: 2026-12-03, fifth session (details panel, altitude trail, photos; release v0.4.0). Version **0.7.1**, public remote
 https://github.com/NyxeI/squawk. Releases: **v0.1** (MVP + flight routes) and **v0.2.0**
 (privacy & hardening, merged from branch `hardening`), **v0.3.0** (radar view, Windows support), **v0.3.1** (`squawk://` exact-path rule, found by Windows CI),
 **v0.4.0** (more aircraft details, altitude-coloured trail, optional photos), **v0.5.0** (field explanations on hover, recent trace + smoothed trail), **v0.6.0** (Overwatch, squawk meanings per region), **v0.6.1** (Overwatch inner circles + triggers), **v0.7.0** (round screen, Raspberry Pi OS bullseye, Overwatch Centred and ◎ ⌖ buttons, grayscale controls, review fixes), **v0.7.1** (Settings window in tabs).
@@ -29,7 +29,35 @@ started. The user has run the app and said it "looks good already".
 | **Windows support** next to Linux: `install.ps1`, Start menu `.ico`, taskbar ID, no chmod on Windows, `SQUAWK_PROFILE_DIR`, Windows-path refusal in `squawk://`, `.gitattributes`, CI matrix Linux + Windows, README platform table | done 2026-12-03, released in v0.3.0, **not yet run on Windows** |
 | **Privacy & hardening** (branch `hardening`): blurred area queries, UA without URL, proxy (fail closed), no cookies/storage/permissions, `squawk://` page without file access, CSP, HTTPS-only/no redirects/20 MB cap, input caps, keyring secrets, remember-position toggle, SECURITY.md | done 2026-12-03, released in v0.2.0 |
 
-## README with screenshots (2026-12-07)
+## Animations (2026-12-07)
+
+- User asked for subtle animations "to feel more intentional, don't overdo it", e.g. the
+  Settings tab switch. Plan approved; user chose an on/off switch in Settings (on by default).
+- Motion only answers an action; nothing moves on its own, and poll updates never animate.
+  One easing (`cubic-bezier(.2, .7, .2, 1)` / Qt `OutCubic`), 140 ms fades, 220 ms moves
+  (`MOTION_MS` in `app.py`), 450 ms for the ring. Entrances move a little, exits only fade.
+- **Settings tabs:** `_TabBar` (underline glides to the new tab) and `SettingsDialog._tab_in`
+  (the new page slides 16 px in from its side and fades in through a `QGraphicsOpacityEffect`,
+  which is removed afterwards; a quick second click finishes the last one first).
+- **Page** (`web/style.css`, "motion" section, everything under `body.motion`): the details panel
+  fades and slides in, and fades out. On a round screen the band rises from the bottom. Toast,
+  notice, Overwatch status and legend fade (opacity only: round checks measure them at once).
+  On select, a ring closes in on the aircraft (a square in radar). Uses `@starting-style` and
+  `display … allow-discrete`, so the `hidden` logic is unchanged (Chromium 117+; Qt 6.7 has 118).
+- **Switch:** `display/animations` → `display()["motion"]` → `setStyle()` toggles `body.motion`,
+  also off when `prefers-reduced-motion` is set (QtWebEngine on Linux usually doesn't see the
+  desktop setting). README mentions it, and tells Pi users to turn it off.
+- Left out: `flyTo` on search (it fights the round-screen `panTo` and Overwatch's `setView`),
+  marker motion between polls (dead reckoning), fading aircraft in/out, map ↔ radar
+  crossfade, tooltip, menu and dialog effects.
+- Checks: pytest 104 (display round-trip incl. `motion`). `interaction` +3 (select starts the
+  ring and the panel transition; none with Animations off; tab switch animates and settles,
+  also in `round`). The settings check now runs last in `interaction` (it waits ~1.2 s, which
+  pushed the page-kill steps together). `interaction`, `round` and `radar` pass. Mid-animation
+  frames looked at (tab glide, ring on map and radar); a stray line along the top of the tab
+  bar was found that way and fixed (`setDrawBase(False)`). Not tried on Qt 6.7, the Pi,
+  Windows, or in a real window.
+
 
 - User asked for a more interesting README with a better intro and pictures. New top: icon,
   tagline, intro (what it's for, where the data comes from, the name), Highlights, a 2×2

@@ -234,3 +234,43 @@ body { font: 13px/1.35 system-ui, "Noto Sans", "DejaVu Sans", sans-serif; color:
 .round #p-fields th { padding-left: 4px; }
 .round #p-fields td { padding-right: 4px; }
 .round #tip { left: 50%; right: auto !important; transform: translateX(-50%); max-width: 55vmin; }
+
+/* ================================================================ motion (body.motion)
+   Settings → Display → Animations. Motion only answers the user (select, deselect, a message
+   appearing); nothing moves on its own. One easing; 140 ms fades, 220 ms moves (= MOTION_MS in
+   app.py), 450 ms for the selection ring. Entrances move a little, exits only fade. Small overlays
+   fade without moving: ui_checks measures their boxes the moment they appear. Showing and hiding
+   stays the `hidden` attribute; `display … allow-discrete` keeps an element up until it has faded. */
+.motion { --ease: cubic-bezier(.2, .7, .2, 1); }
+.motion #toast, .motion #notice, .motion #ow-status, .motion #alt-legend, .motion #panel[hidden], .motion #band {
+  transition: opacity .14s var(--ease), display .14s allow-discrete;
+}
+.motion #toast[hidden], .motion #notice[hidden], .motion #ow-status[hidden], .motion #alt-legend[hidden],
+.motion #panel[hidden], .motion #band { opacity: 0; }
+.motion #panel {
+  transition: opacity .22s var(--ease), translate .22s var(--ease), transform .22s var(--ease),
+              display .22s allow-discrete;
+}
+/* round screen: the band rises from the bottom edge, the text column only fades in */
+.motion.round #panel:not([hidden]) + #band { opacity: 1; transition: translate .22s var(--ease), display .22s allow-discrete; }
+@starting-style {
+  .motion #toast, .motion #notice, .motion #ow-status, .motion #alt-legend { opacity: 0; }
+  .motion #panel:not([hidden]) { opacity: 0; translate: 12px 0; }
+  .motion.round #panel:not([hidden]) { translate: none; }
+  .motion.round #panel:not([hidden]) + #band { translate: 0 100%; }
+}
+
+/* selection: a ring closes in on the aircraft once (click, search hit, Overwatch lock-on); in the
+   radar look a square closing on the target. Emergencies pulse on ::before already. */
+.motion .ac.sel:not(.emerg)::before {
+  content: ""; position: absolute; left: 50%; top: 50%; width: 28px; height: 28px;
+  border: 2px solid #fff; border-radius: 50%; translate: -50% -50%; opacity: 0; pointer-events: none;
+  box-shadow: 0 0 0 1px rgba(11, 12, 13, .7), inset 0 0 0 1px rgba(11, 12, 13, .7);
+  animation: acquire .45s var(--ease);
+}
+.motion .ac.rt.sel:not(.emerg)::before { width: 14px; height: 14px; border-radius: 0; }
+@keyframes acquire {
+  from { scale: 2.6; opacity: 0; }
+  30%  { opacity: 1; }
+  to   { scale: 1; opacity: 0; }
+}

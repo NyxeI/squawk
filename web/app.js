@@ -934,6 +934,8 @@ const App = (() => {
     cl.toggle("bg-black", black);
     cl.toggle("bg-dark", radar && !black);
     cl.toggle("round", !!disp.round);
+    // Settings → Display → Animations; the system's "reduce motion" too, where the page can see it
+    cl.toggle("motion", disp.motion !== false && !matchMedia("(prefers-reduced-motion: reduce)").matches);
     if (!map) return;
     // Black scope: no tile layer at all, so no tile requests either.
     if (black && map.hasLayer(tiles)) map.removeLayer(tiles);
