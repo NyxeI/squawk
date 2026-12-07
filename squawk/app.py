@@ -17,9 +17,10 @@ from PySide6.QtGui import QDesktopServices, QFontDatabase, QIcon, QKeySequence, 
 from PySide6.QtWebChannel import QWebChannel
 from PySide6.QtWebEngineCore import QWebEnginePage, QWebEngineProfile, QWebEngineSettings
 from PySide6.QtWebEngineWidgets import QWebEngineView
-from PySide6.QtWidgets import (QApplication, QCheckBox, QComboBox, QDialog, QDialogButtonBox,
-                               QDoubleSpinBox, QFormLayout, QFrame, QHBoxLayout, QLabel, QLineEdit, QMainWindow, QMenu, QSizePolicy, QSpinBox,
-                               QScrollArea, QToolBar, QVBoxLayout, QWidget)
+from PySide6.QtWidgets import (QAbstractSpinBox, QApplication, QCheckBox, QComboBox, QDialog,
+                               QDialogButtonBox, QDoubleSpinBox, QFormLayout, QFrame, QGridLayout,
+                               QLabel, QLineEdit, QMainWindow, QMenu, QScrollArea, QSizePolicy,
+                               QSpinBox, QTabWidget, QToolBar, QVBoxLayout, QWidget)
 
 from squawk import USER_AGENT, __version__
 from squawk.backoff import Backoff, quota_interval
@@ -67,7 +68,15 @@ def overlay_style(w: QWidget, px: int = 12):
         QWidget {{ font: {px}px "{mono_family()}"; }}
         QDialog, QMenu, QScrollArea, QScrollArea > QWidget > QWidget {{ background: {t[INK]}; }}
         QMenu {{ border: 1px solid {t[RULE]}; }}
-        QMenu::item:selected {{ background: {t[RAISE]}; }}""")
+        QMenu::item:selected {{ background: {t[RAISE]}; }}
+        QLabel[note="true"] {{ color: {t[MID]}; }}
+        QCheckBox:focus {{ background: {t[RAISE]}; }}
+        QTabWidget::pane {{ border: none; border-top: 1px solid {t[RULE]}; }}
+        QTabBar::tab {{ background: transparent; color: {t[MID]}; padding: 6px 12px 5px;
+                        border: none; border-bottom: 2px solid transparent; }}
+        QTabBar::tab:hover, QTabBar::tab:selected {{ color: {t[TEXT]}; }}
+        QTabBar::tab:selected {{ border-bottom-color: {t[TEXT]}; }}
+        QTabBar::tab:focus {{ background: {t[RAISE]}; }}""")
 
 
 def _qss(t) -> str:
@@ -83,6 +92,7 @@ def _qss(t) -> str:
         QPushButton:default {{ border-color: {t[ACCENT]}; }}
         QComboBox QAbstractItemView {{ background: {t[INK]}; border: 1px solid {t[RULE]}; }}
         QAbstractSpinBox {{ padding-right: 18px; }}
+        QAbstractSpinBox, QComboBox {{ max-height: 18px; }}  /* content box: 24 px like a line edit */
         QAbstractSpinBox::up-button, QAbstractSpinBox::down-button {{ width: 16px; border: none;
             border-left: 1px solid {t[RULE]}; subcontrol-origin: border; }}
         QAbstractSpinBox::up-button {{ subcontrol-position: top right; }}
@@ -204,45 +214,48 @@ class SettingsDialog(QDialog):
     def __init__(self, settings: Settings, parent=None):
         super().__init__(parent)
         self.setWindowTitle("Squawk settings")
-        # The form scrolls: it is taller than small screens, and Qt would squeeze the notes.
-        body = QWidget()
-        form = QFormLayout(body)
-        scroll = QScrollArea(widgetResizable=True, frameShape=QFrame.NoFrame)
-        scroll.setHorizontalScrollBarPolicy(Qt.ScrollBarAlwaysOff)
-        scroll.setWidget(body)
+        self.tabs = QTabWidget()
         outer = QVBoxLayout(self)
-        outer.addWidget(scroll)
-        self.lolkey = QLineEdit(settings.adsblol_key)
-        self.lolkey.setEchoMode(QLineEdit.Password)
-        lol = QLabel("<b>adsb.lol API key</b> (optional) — without a key adsb.lol allows "
-                     "500 requests/day per IP. Free keys: "
-                     "<a href='https://www.adsb.lol/docs/'>adsb.lol/docs</a>")
-        lol.setOpenExternalLinks(True)
-        lol.setWordWrap(True)
-        form.addRow(lol)
-        form.addRow("API key", self.lolkey)
-        cid, secret = settings.opensky_credentials
-        self.cid = QLineEdit(cid)
-        self.secret = QLineEdit(secret)
-        self.secret.setEchoMode(QLineEdit.Password)
-        form.addRow(QLabel("<b>OpenSky API client</b> (optional — leave empty for anonymous)"))
-        form.addRow("Client ID", self.cid)
-        form.addRow("Client secret", self.secret)
-        if settings.secrets_in_keyring:
-            where = QLabel("🔒 Keys and secrets are stored in your system keyring.")
-        else:
-            if sys.platform == "win32":
-                how = ("Run <code>pip install keyring</code> to keep them in Windows Credential "
-                       "Manager instead.")
-            else:
-                how = ("Install <code>python-keyring</code> (or <code>pip install keyring</code>) "
-                       "to keep them in your system keyring instead.")
-            where = QLabel("⚠ Keys and secrets are stored in <b>plain text</b> in "
-                           f"<code>{settings.q.fileName()}</code> (readable only by you). " + how)
-        where.setWordWrap(True)
-        form.addRow(where)
+        outer.addWidget(self.tabs)
 
-        form.addRow(QLabel("<b>Display</b>"))
+        def page(title):
+            # Each tab scrolls on its own: on a 480 px round screen, Overwatch is taller than that.
+            body = QWidget()
+            form = QFormLayout(body)
+            form.setContentsMargins(2, 14, 14, 8)  # right: keeps the controls clear of the scrollbar
+            form.setHorizontalSpacing(16)
+            form.setVerticalSpacing(12)
+            form.setLabelAlignment(Qt.AlignLeft | Qt.AlignTop)
+            form.setFieldGrowthPolicy(QFormLayout.AllNonFixedFieldsGrow)
+            scroll = QScrollArea(widgetResizable=True, frameShape=QFrame.NoFrame)
+            scroll.setHorizontalScrollBarPolicy(Qt.ScrollBarAlwaysOff)
+            scroll.setWidget(body)
+            self.tabs.addTab(scroll, title)
+            return form
+
+        def note(text):  # the "why" under a control, dimmed by overlay_style()
+            lab = QLabel(text, wordWrap=True, openExternalLinks=True)
+            lab.setProperty("note", True)
+            return lab
+
+        def with_note(widget, text):
+            box = QWidget()
+            v = QVBoxLayout(box)
+            v.setContentsMargins(0, 0, 0, 0)
+            v.setSpacing(3)
+            v.addWidget(widget)
+            v.addWidget(note(text))
+            return box
+
+        def grid():
+            box = QWidget()
+            g = QGridLayout(box)
+            g.setContentsMargins(0, 0, 0, 0)
+            g.setHorizontalSpacing(12)
+            return box, g
+
+        # ---- Display
+        form = page("Display")
         self.style = QComboBox()
         self.style.addItem("Map", "map")
         self.style.addItem("Radar scope", "radar")
@@ -250,111 +263,145 @@ class SettingsDialog(QDialog):
         form.addRow("Look", self.style)
         self.background = QComboBox()
         self.background.addItem("Dark map", "dark")
-        self.background.addItem("Black scope (coastlines only, no map tiles)", "black")
+        self.background.addItem("Black (coastlines only)", "black")
         self.background.setCurrentIndex(self.background.findData(settings.radar_background))
         form.addRow("Radar background", self.background)
-        self.rings = QCheckBox("Range rings around the view centre (radar look)")
-        self.rings.setChecked(settings.range_rings)
-        form.addRow(self.rings)
-        self.round = QCheckBox("Round screen: no toolbar or status bar, the ☰ button opens the menu")
-        self.round.setChecked(settings.round_screen)
-        form.addRow(self.round)
+        self.rings = QCheckBox("Show", checked=settings.range_rings)
+        form.addRow("Range rings", with_note(
+            self.rings, "Around the nearest air traffic control centre; radar look only."))
+        self.round = QCheckBox("On", checked=settings.round_screen)
+        form.addRow("Round screen", with_note(
+            self.round, "No toolbar or status bar; the ☰ button opens the menu."))
 
-        form.addRow(QLabel("<b>Overwatch</b> (Ctrl+O; right-click the map to place the pin)"))
+        # ---- Overwatch
+        form = page("Overwatch")
+        form.addRow(note("Ctrl+O starts Overwatch. Right-click the map to place the pin."))
         self.ow_radius = QSpinBox(suffix=" nm", minimum=1, maximum=250)
         self.ow_radius.setValue(settings.overwatch_radius)
         form.addRow("Watch radius", self.ow_radius)
         self.ow_zoom = QSpinBox(minimum=8, maximum=15)
         self.ow_zoom.setValue(settings.overwatch_zoom)
         form.addRow("Tracking zoom", self.ow_zoom)
-        self.ow_centered = QCheckBox("Centred: keep the whole watch circle in view (no zoom, "
-                                     "no following)")
-        self.ow_centered.setChecked(settings.overwatch_centered)
+        self.ow_centered = QCheckBox("Centred", checked=settings.overwatch_centered)
         self.ow_zoom.setEnabled(not settings.overwatch_centered)
         self.ow_centered.toggled.connect(lambda on: self.ow_zoom.setEnabled(not on))
-        form.addRow(self.ow_centered)
-        self.ow_history = QCheckBox("Load flight history for the tracked aircraft "
-                                    "(2 adsb.lol requests per new aircraft)")
-        self.ow_history.setChecked(settings.overwatch_history)
-        form.addRow(self.ow_history)
-        trig = QHBoxLayout()
+        form.addRow("View", with_note(
+            self.ow_centered, "Keep the whole watch circle in view: no zoom, no following."))
+        self.ow_history = QCheckBox("Load", checked=settings.overwatch_history)
+        form.addRow("Flight history", with_note(
+            self.ow_history, "For the tracked aircraft; 2 adsb.lol requests per new aircraft."))
+        box, g = grid()
         self.ow_triggers = {}
-        for key, text, tip in (
+        for i, (key, text, tip) in enumerate((
                 ("military", "Military", "Flagged as military by the data source"),
                 ("fastjet", "Fast jet", "ADS-B category A6: high performance (> 5 g, > 400 kt)"),
                 ("supersonic", "Supersonic", "Mach 1 or more (not reported by OpenSky)"),
-                ("emergency", "Emergency", "Squawk 7500 / 7600 / 7700 or emergency status")):
-            cb = QCheckBox(text, toolTip=tip)
-            cb.setChecked(key in settings.overwatch_triggers)
+                ("emergency", "Emergency", "Squawk 7500 / 7600 / 7700 or emergency status"))):
+            cb = QCheckBox(text, toolTip=tip, checked=key in settings.overwatch_triggers)
             self.ow_triggers[key] = cb
-            trig.addWidget(cb)
-        form.addRow("Track first", trig)
-        tnote = QLabel("Ticked kinds of aircraft in the watch circle are tracked instead of the "
-                       "closest one.")
-        tnote.setWordWrap(True)
-        form.addRow(tnote)
-        cnote = QLabel("Inner circles around the same pin (diameter; clear the name to remove "
-                       "one). Aircraft inside are listed in the Overwatch line, at any altitude. "
-                       "With \"priority\" they are tracked before anything else.")
-        cnote.setWordWrap(True)
-        form.addRow(cnote)
+            g.addWidget(cb, i // 2, i % 2)
+        g.setColumnStretch(2, 1)  # two compact columns, not spread over the whole width
+        form.addRow("Track first", with_note(box, "Tracked instead of the closest aircraft."))
+        box, g = grid()
+        g.setColumnStretch(0, 1)
+        heads = [note(text) for text in ("Name", "Diameter", "Priority")]
+        for col, head in enumerate(heads):
+            g.addWidget(head, 0, col)
         self.ow_circles = []
         circles = settings.overwatch_circles
         for i in range(OW_MAX_INNER):
             c = circles[i] if i < len(circles) else {"name": "", "diameter_km": 1.0, "priority": False}
-            name = QLineEdit(c["name"], maxLength=20, placeholderText="name")
+            name = QLineEdit(c["name"], maxLength=20, accessibleName="Name")
             diam = QDoubleSpinBox(suffix=" km", decimals=1, minimum=0.1, maximum=100.0,
-                                  singleStep=0.5, value=c["diameter_km"], toolTip="Diameter")
-            prio = QCheckBox("priority", checked=c["priority"])
-            row = QHBoxLayout()
-            for wdg in (name, diam, prio):
-                row.addWidget(wdg)
-            form.addRow(f"Circle {i + 2}", row)
+                                  singleStep=0.5, value=c["diameter_km"], accessibleName="Diameter")
+            prio = QCheckBox(checked=c["priority"], accessibleName="Priority")
+            for col, wdg in enumerate((name, diam, prio)):
+                g.addWidget(wdg, i + 1, col)
             self.ow_circles.append((name, diam, prio))
+        form.addRow("Inner circles", with_note(
+            box, "Listed in the Overwatch line, at any altitude. Clear a name to remove the "
+                 "circle; priority circles are tracked before anything else."))
         self.ow_clear = QCheckBox("Clear the pin")
-        self.ow_clear.setEnabled(settings.overwatch_pin is not None)
-        form.addRow(self.ow_clear)
-        ownote = QLabel("The pin is stored only on this computer; servers only see the usual "
-                        "blurred area around it.")
-        ownote.setWordWrap(True)
-        form.addRow(ownote)
+        has_pin = settings.overwatch_pin is not None
+        self.ow_clear.setEnabled(has_pin)
+        form.addRow("Pin", with_note(
+            self.ow_clear, ("" if has_pin else "No pin placed yet. ") +
+            "The pin is stored only on this computer; servers only see the usual blurred area "
+            "around it."))
 
-        form.addRow(QLabel("<b>Privacy</b>"))
-        self.proxy = QLineEdit(settings.proxy)
-        self.proxy.setPlaceholderText("empty = direct · e.g. socks5h://127.0.0.1:9050 (Tor)")
-        form.addRow("Proxy", self.proxy)
-        pnote = QLabel("All API requests and map tiles go through the proxy; if it is down, "
-                       "Squawk shows an error rather than connecting directly. "
-                       "Takes effect after a restart.")
-        pnote.setWordWrap(True)
-        form.addRow(pnote)
+        # ---- API keys
+        form = page("API keys")
+        self.lolkey = QLineEdit(settings.adsblol_key, echoMode=QLineEdit.Password)
+        form.addRow("adsb.lol key", with_note(
+            self.lolkey, "Optional. Without a key adsb.lol allows 500 requests a day per IP. "
+                         "Free keys: <a href='https://www.adsb.lol/docs/'>adsb.lol/docs</a>"))
+        cid, secret = settings.opensky_credentials
+        self.cid = QLineEdit(cid)
+        self.secret = QLineEdit(secret, echoMode=QLineEdit.Password)
+        form.addRow("OpenSky client ID", self.cid)
+        form.addRow("OpenSky secret", with_note(
+            self.secret, "Optional. Leave both empty to use OpenSky anonymously."))
+        if settings.secrets_in_keyring:
+            where = "🔒 Keys and secrets are stored in your system keyring."
+        else:
+            if sys.platform == "win32":
+                how = "Run pip install keyring to keep them in Windows Credential Manager instead."
+            else:
+                how = ("Install python-keyring (or pip install keyring) to keep them in your "
+                       "system keyring instead.")
+            where = ("⚠ Keys and secrets are stored in <b>plain text</b> in "
+                     f"{settings.q.fileName()} (readable only by you). " + how)
+        form.addRow(QLabel(where, wordWrap=True))
+
+        # ---- Privacy
+        form = page("Privacy")
+        self.privacy_tab = self.tabs.count() - 1
+        self.proxy = QLineEdit(settings.proxy, placeholderText="socks5h://127.0.0.1:9050 (Tor)")
+        form.addRow("Proxy", with_note(
+            self.proxy, "Empty: connect directly. All API requests and map tiles go through the "
+                        "proxy; if it is down, Squawk shows an error rather than connecting "
+                        "directly. Takes effect after a restart."))
         self.photos = QComboBox()
         self.photos.addItem("Off", "off")
         self.photos.addItem("airport-data.com", "airport-data")
-        self.photos.addItem("Planespotters.net (sends the project URL)", "planespotters")
+        self.photos.addItem("Planespotters.net", "planespotters")
         self.photos.setCurrentIndex(self.photos.findData(settings.photo_source))
-        form.addRow("Aircraft photos", self.photos)
-        phnote = QLabel("A photo lookup tells the provider which aircraft you selected. "
-                        "Planespotters only answers apps that name a contact, so its requests "
-                        "carry the project's GitHub URL; all other requests don't.")
-        phnote.setWordWrap(True)
-        form.addRow(phnote)
-        self.remember = QCheckBox("Remember the map position between launches")
-        self.remember.setChecked(settings.remember_view)
-        form.addRow(self.remember)
-        self.error = QLabel()
+        form.addRow("Aircraft photos", with_note(
+            self.photos, "A photo lookup tells the provider which aircraft you selected. "
+                         "Planespotters only answers apps that name a contact, so its requests "
+                         "carry the project's GitHub URL; all other requests don't."))
+        self.remember = QCheckBox("Remember between launches", checked=settings.remember_view)
+        form.addRow("Map position", self.remember)
+
+        # Combos and spin boxes at their own width: a 250 nm field doesn't need 500 px
+        for wdg in self.findChildren(QWidget):
+            if isinstance(wdg, (QComboBox, QAbstractSpinBox)):
+                wdg.setSizePolicy(QSizePolicy.Fixed, QSizePolicy.Fixed)
+        # Opens on the first field; Tab still reaches the tab bar, clicks don't leave it focused
+        self.tabs.tabBar().setFocusPolicy(Qt.TabFocus)
+        self.style.setFocus()
+        self.error = QLabel(wordWrap=True)  # outside the tabs: a proxy error is never hidden
         self.error.setStyleSheet(f"color: {TOKENS[ALERT]}")
-        self.error.setWordWrap(True)
         self.error.hide()
-        form.addRow(self.error)
+        outer.addWidget(self.error)
         bb = QDialogButtonBox(QDialogButtonBox.Save | QDialogButtonBox.Cancel)
         bb.accepted.connect(self._check_and_accept)
         bb.rejected.connect(self.reject)
         for b in bb.buttons():
             b.setIcon(QIcon())  # flat text buttons, like the page's overlays
-        outer.addWidget(bb)  # outside the scroll area: always visible
-        self.resize(720, 720)  # monospace is wide, and checkbox text doesn't wrap
+        outer.addWidget(bb)
+        self.resize(720, 720)
         overlay_style(self)
+        # Labels line up with the first line of their control: checkboxes as tall as a text
+        # field, and labels capped at that (in a row with a note, QFormLayout gives a label
+        # 7/4 of its own height and centres the text in it).
+        line = self.lolkey.sizeHint().height()  # after overlay_style(): the styled height
+        for wdg in self.findChildren(QCheckBox) + heads:
+            wdg.setMinimumHeight(line)
+        for f in self.findChildren(QFormLayout):
+            for r in range(f.rowCount()):
+                if (it := f.itemAt(r, QFormLayout.LabelRole)) and it.widget():
+                    it.widget().setMaximumHeight(line)
 
     def _check_and_accept(self):
         url = self.proxy.text().strip()
@@ -364,6 +411,8 @@ class SettingsDialog(QDialog):
             except ValueError as e:
                 self.error.setText(str(e))
                 self.error.show()
+                self.tabs.setCurrentIndex(self.privacy_tab)
+                self.proxy.setFocus()
                 return
         self.accept()
 

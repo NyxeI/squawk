@@ -116,6 +116,11 @@ Dependencies on this machine come from Arch packages: `pyside6`, `qt6-webengine`
   The `Scope` canvas redraws on `moveend`, not on every `move` frame.
 - Leaflet drops a `setView()` that arrives during a zoom animation (~250 ms). In `ui_checks`,
   leave ~0.5 s between a zoom change and the next step that moves the map.
+- Settings form alignment (Qt 6.12): a QSS border makes spin boxes and combos 32 px tall
+  (`max-height` in QSS is the content box: 18 px gives 24); in a row taller than the label
+  (control + note), QFormLayout makes the label 7/4 of its height and centres the text, so cap
+  labels at one control height and make checkboxes that tall; read styled sizes
+  (`sizeHint()`) only after `overlay_style()`.
 - Qt `setFont()` doesn't reach pop-ups (submenus, combo box lists); set fonts as QSS
   (`overlay_style()`).
 - Qt widgets: once a widget has a stylesheet, palettes set on its parents are ignored. The

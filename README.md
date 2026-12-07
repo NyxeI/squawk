@@ -20,7 +20,7 @@ ADS-B data and needs no API keys.
   scale as the icons (legend at the bottom left). It is loaded when you click the aircraft
   and then extended with every update.
 - Optional aircraft photo in the details panel, with the photographer's name and a link to
-  the photo page (*Settings… → Aircraft photos*; **off by default**).
+  the photo page (*Settings… → Privacy → Aircraft photos*; **off by default**).
 - The likely route of the selected flight: origin and destination airport, airline, remaining
   distance, and a dashed great-circle line on the map. A route that doesn't fit the aircraft's
   position is marked *ROUTE UNCONFIRMED*.
@@ -165,7 +165,7 @@ set QTWEBENGINE_CHROMIUM_FLAGS=--disable-gpu                # Windows (cmd), the
 | **adsb.fi** (default) | Free open-data API, 1 request/s, no daily cap. Non-commercial use. |
 | **adsb.lol** | Without a key: **500 requests/day per IP**. Squawk reads the remaining quota from the server and slows the refresh so the quota lasts until it resets; the status bar shows the quota and the slower interval. A free API key (enter it under *Settings…*) raises the limit to 1,000/day, or 7,200/day if you feed data to adsb.lol. See https://www.adsb.lol/docs/. |
 | **airplanes.live** | Non-commercial, **1 request/s**. In December 2026 the API answered unregistered clients with HTTP 403 and asked projects to contact them first. |
-| **OpenSky Network** | Anonymous: 400 credits/day, 10 s resolution, minimum interval 30 s. For 4,000 credits/day, create an API client on opensky-network.org and enter its client ID and secret under *Settings…*. Without `keyring` they are stored in plain text in the settings file (see *Platform differences*), which only you can read. |
+| **OpenSky Network** | Anonymous: 400 credits/day, 10 s resolution, minimum interval 30 s. For 4,000 credits/day, create an API client on opensky-network.org and enter its client ID and secret under *Settings… → API keys*. Without `keyring` they are stored in plain text in the settings file (see *Platform differences*), which only you can read. |
 
 **Flight history:** for adsb.fi, adsb.lol and airplanes.live, the path comes from adsb.lol's
 trace API, the only public one of the three. Each selected aircraft costs two requests from
@@ -186,7 +186,7 @@ for anonymous OpenSky. On HTTP 429, timeouts or network errors, Squawk backs off
 exponentially (×2, at most 60 s, or longer if the server asks), keeps the last data on the
 map, greys it out after 30 s, and recovers on its own.
 
-**Aircraft photos** (off by default): *Settings… → Aircraft photos* picks
+**Aircraft photos** (off by default): *Settings… → Privacy → Aircraft photos* picks
 [airport-data.com](https://airport-data.com) or [Planespotters.net](https://www.planespotters.net).
 On select, Squawk asks the provider for one thumbnail by ICAO hex, downloads it, and shows it
 with the photographer's name and a link to the photo page (opens in your browser). Photos are
@@ -229,7 +229,7 @@ What Squawk sends, and to whom:
   One exception: Planespotters refuses apps that name no contact, so requests to Planespotters
   (and only those) send `Squawk/<version> (+https://github.com/NyxeI/squawk)`. airport-data.com
   gets the plain User-Agent.
-- **Proxy:** *Settings… → Proxy* routes all API calls and map tiles through a SOCKS5 or HTTP
+- **Proxy:** *Settings… → Privacy → Proxy* routes all API calls and map tiles through a SOCKS5 or HTTP
   proxy, e.g. `socks5h://127.0.0.1:9050` for Tor, or an SSH tunnel (`ssh -D 1080 host`, then
   `socks5h://127.0.0.1:1080`). If the proxy is unreachable or unusable, Squawk stays offline
   rather than connecting directly. SOCKS needs PySocks (Arch: `python-pysocks`). A system-wide
@@ -239,7 +239,7 @@ What Squawk sends, and to whom:
   `python-keyring`; Windows: Credential Manager, included by `install.ps1`); existing
   plain-text secrets are moved there on the next start. Otherwise they stay in the settings
   file (see *Platform differences*), readable only by you.
-- *Remember the map position* can be switched off in Settings.
+- *Remember the map position* can be switched off in *Settings… → Privacy*.
 
 Hardening:
 

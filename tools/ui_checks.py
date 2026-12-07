@@ -94,6 +94,43 @@ def state(cb):
     js(STATE_JS, cb)
 
 
+def settings_check(side, tag):
+    """Settings window at SIDE px (round screens: 480): every tab narrower than its scroll area,
+    or controls end up under the scrollbar; labels level with their control."""
+    from PySide6.QtWidgets import QFormLayout
+
+    from squawk.app import SettingsDialog
+    dlg = SettingsDialog(w.settings, w)
+    dlg.resize(side, side)
+    dlg.show()
+    over, skew = {}, {}
+    for i in range(dlg.tabs.count()):
+        dlg.tabs.setCurrentIndex(i)
+        app.processEvents()
+        sc, name = dlg.tabs.widget(i), dlg.tabs.tabText(i)
+        if sc.widget().minimumSizeHint().width() > sc.viewport().width():
+            over[name] = (sc.widget().minimumSizeHint().width(), sc.viewport().width())
+        form = sc.widget().layout()
+        for r in range(form.rowCount()):
+            lab, fld = (form.itemAt(r, role) for role in (QFormLayout.LabelRole, QFormLayout.FieldRole))
+            if lab and fld:
+                lab, fld = lab.widget(), fld.widget()
+                first = fld.layout().itemAt(0).widget() if fld.layout() else fld  # control above a note
+                if first.layout():  # a grid: its first cell
+                    first = first.layout().itemAt(0).widget()
+                dy = abs(lab.geometry().center().y() - first.mapTo(sc.widget(), first.rect().center()).y())
+                if dy > 1:
+                    skew[lab.text()] = dy
+        dlg.grab().save(f"{SHOTS}/settings-{tag}-{i}.png")
+    check(f"settings {side} px: no tab wider than its scroll area, tab bar fits",
+          not over and dlg.tabs.tabBar().sizeHint().width() <= dlg.tabs.width(), over)
+    check(f"settings {side} px: row labels level with their control", not skew, skew)
+    check(f"settings {side} px: shows the current settings",
+          dlg.style.currentData() == w.settings.style and dlg.round.isChecked() == w.settings.round_screen
+          and dlg.ow_radius.value() == w.settings.overwatch_radius)
+    dlg.close()
+
+
 # ------------------------------------------------------------------ interaction
 if mode == "interaction":
     ctx = {}
@@ -356,6 +393,7 @@ if mode == "interaction":
     at(56.2, lambda: js("const e = App._debug().store.get('f00010'); return [e.course, e.rot.style.transform]",
                         lambda r: check("icon without track points along its movement (SE)",
                                         r and 130 < r[0] < 140 and "rotate(135deg)" in r[1], r)))
+    at(56.3, lambda: settings_check(720, "desktop"))
     if sys.platform != "win32":  # killing the page process: not tried on Windows
         def kill_page():
             import os
@@ -502,6 +540,7 @@ elif mode == "round":
     at(26.7, lambda: w.ow_action.setChecked(False))
     at(26.9, lambda: round_js(lambda s: check("round: ◎ shown with Overwatch off, inside the circle",
                                               s["pinbtn"] is not None and inside(s, "pinbtn", "zoom"), s)))
+    at(26.95, lambda: settings_check(int(min(w.width(), w.height()) / 1.5), "round"))  # as _open_settings
     at(27, lambda: w._leave_round())
     at(28, lambda: round_js(lambda s: check("leaving round mode brings the toolbar back",
                                               w.toolbar.isVisible() and not s["round"], s)))

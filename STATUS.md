@@ -1,6 +1,6 @@
 # Squawk — project status
 
-Last updated: **2026-12-07** (release v0.7.0: round screen, Pi support, Overwatch Centred + ◎ ⌖ buttons, grayscale controls; its last parts were the review fixes: ⌖ keeps a tapped pick, round-screen Centred/overlay fixes, menu font, history cache, page crash reload, dead code removed; before that UI polish: one overlay style incl. Settings window, dark radar chrome, round key figures; Overwatch *Centred* option; before that ◎ centre-on-pin button, shown only with Overwatch off; before that icon direction without track + Overwatch follows a tapped aircraft, commit 52a053c; round-screen mode + standby re-centring, commit d29ad28; Raspberry Pi OS bullseye support, commit 27b1efe; release v0.6.1: Overwatch inner circles + triggers; before that v0.6.0: Overwatch mode and regional squawk meanings; before that v0.5.0, hover explanations in the details panel; the 3D work is stashed as `stash@{0}` "view-3d wip 2", restore with `git switch view-3d && git stash pop`). Before that: 2026-12-03, fifth session (details panel, altitude trail, photos; release v0.4.0). Version **0.7.0**, public remote
+Last updated: **2026-12-07** (Settings window rebuilt as tabs, not committed yet; before that release v0.7.0: round screen, Pi support, Overwatch Centred + ◎ ⌖ buttons, grayscale controls; its last parts were the review fixes: ⌖ keeps a tapped pick, round-screen Centred/overlay fixes, menu font, history cache, page crash reload, dead code removed; before that UI polish: one overlay style incl. Settings window, dark radar chrome, round key figures; Overwatch *Centred* option; before that ◎ centre-on-pin button, shown only with Overwatch off; before that icon direction without track + Overwatch follows a tapped aircraft, commit 52a053c; round-screen mode + standby re-centring, commit d29ad28; Raspberry Pi OS bullseye support, commit 27b1efe; release v0.6.1: Overwatch inner circles + triggers; before that v0.6.0: Overwatch mode and regional squawk meanings; before that v0.5.0, hover explanations in the details panel; the 3D work is stashed as `stash@{0}` "view-3d wip 2", restore with `git switch view-3d && git stash pop`). Before that: 2026-12-03, fifth session (details panel, altitude trail, photos; release v0.4.0). Version **0.7.0**, public remote
 https://github.com/NyxeI/squawk. Releases: **v0.1** (MVP + flight routes) and **v0.2.0**
 (privacy & hardening, merged from branch `hardening`), **v0.3.0** (radar view, Windows support), **v0.3.1** (`squawk://` exact-path rule, found by Windows CI),
 **v0.4.0** (more aircraft details, altitude-coloured trail, optional photos), **v0.5.0** (field explanations on hover, recent trace + smoothed trail), **v0.6.0** (Overwatch, squawk meanings per region), **v0.6.1** (Overwatch inner circles + triggers), **v0.7.0** (round screen, Raspberry Pi OS bullseye, Overwatch Centred and ◎ ⌖ buttons, grayscale controls, review fixes).
@@ -28,6 +28,36 @@ started. The user has run the app and said it "looks good already".
 | Details panel restyled after user feedback ("less AI generated"): flat black, white text, bundled JetBrains Mono (OFL), same in both looks | done 2026-12-03, released in v0.3.0 |
 | **Windows support** next to Linux: `install.ps1`, Start menu `.ico`, taskbar ID, no chmod on Windows, `SQUAWK_PROFILE_DIR`, Windows-path refusal in `squawk://`, `.gitattributes`, CI matrix Linux + Windows, README platform table | done 2026-12-03, released in v0.3.0, **not yet run on Windows** |
 | **Privacy & hardening** (branch `hardening`): blurred area queries, UA without URL, proxy (fail closed), no cookies/storage/permissions, `squawk://` page without file access, CSP, HTTPS-only/no redirects/20 MB cap, input caps, keyring secrets, remember-position toggle, SECURITY.md | done 2026-12-03, released in v0.2.0 |
+
+## Settings window in tabs (2026-12-07, not committed yet)
+
+User: the Settings window was "very badly structured, hard to read" and the scrollbar covered
+controls. The cause of the overlap: checkbox texts that don't wrap and long combo items made
+the form wider than its scroll area, so the right edge (combo and spin arrows, "priority") ended
+up under the scrollbar. User chose tabs over a regrouped single page or a sidebar.
+
+- `SettingsDialog` (`squawk/app.py`): tabs **Display · Overwatch · API keys · Privacy**,
+  each in its own scroll area with a 14 px gap to the scrollbar. Every control starts at the
+  same left edge (label column + field column). Long explanations are dim notes
+  (`QLabel[note="true"]`, MID grey) under their control. Checkbox texts are short ("Show",
+  "Centred", "Load"). Track-first is a 2×2 grid. Inner circles are a grid with a Name /
+  Diameter / Priority header, and the "Circle 2…5" labels are gone. Combos and spin boxes
+  keep their own width.
+- Attribute names unchanged, so `_open_settings` is untouched; a save round trip of every
+  field was checked in a scratch script.
+- Copy fixed: range rings centre on the nearest control centre, not the view centre. `<code>`
+  removed from the keyring note: Qt's rich text swapped in a proportional bold font for it.
+- Proxy error now shows above the buttons and switches to the Privacy tab.
+- Spin boxes and combos are 24 px tall like line edits (were 32): `max-height: 18px` in `_qss`
+  (QSS max-height is the content box). This also applies to the radar toolbar's interval box.
+- Labels line up with their control's first line (see the CLAUDE.md pitfall).
+- Keyboard focus: grey band on a focused checkbox or tab. The tab bar takes focus only via
+  Tab; the dialog opens with focus on *Look*.
+- README: settings paths name the tab (*Settings… → Privacy → Proxy* etc.).
+- Checks: `ui_checks` `interaction` 42 (+3, at 720 px) and `round` 22 (+3, at 480 px): no tab
+  wider than its scroll area and the tab bar fits; row labels within 1 px of their control;
+  dialog shows the current settings. All pass on Python 3.14/Qt 6.12 and on Python 3.9/PySide6
+  6.7.3 (the Pi's versions). `pytest` 104. Not tried: a real touch screen or Windows.
 
 ## Review fixes (2026-12-07, released in v0.7.0)
 
@@ -59,8 +89,8 @@ first (offscreen script / screenshots), then fixed:
   Windows), `round` 19 (+2: status/notice/toast don't overlap, Centred circle above the band;
   later steps moved 1.5 s), `radar` 20, `security` 13: all pass. Not tried live, on the Pi or
   on Windows.
-- Seen, not changed: spin boxes in the Settings window are taller (32 px) than line edits
-  (24 px); was so before these fixes.
+- Seen, not changed then: spin boxes in the Settings window were taller (32 px) than line
+  edits (24 px). Fixed later in the tabbed Settings window.
 
 ## UI polish (2026-12-07, released in v0.7.0)
 
