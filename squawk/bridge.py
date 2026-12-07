@@ -5,12 +5,12 @@ from __future__ import annotations
 import json
 import logging
 import math
-import re
 
 from PySide6.QtCore import QObject, Signal, Slot
 
+from squawk.sources.base import HEX_RE
+
 log = logging.getLogger(__name__)
-HEX_RE = re.compile(r"^~?[0-9a-f]{6}$")
 MAX_QUERY = 32
 
 
@@ -23,11 +23,12 @@ def _finite(x) -> float:
 
 class Bridge(QObject):
     jsReady = Signal()
-    viewChanged = Signal(dict)  # {lat, lon, zoom, radius_nm, bbox:[s,w,n,e], capped}
+    viewChanged = Signal(dict)  # {lat, lon, zoom, radius_nm, capped}
     selected = Signal(str, bool)  # hex ("" when deselected), picked by Overwatch
     searchRequested = Signal(str)
     statsChanged = Signal(int)  # aircraft currently on the map
     overwatchPinned = Signal(float, float)  # lat, lon of a right-click on the map
+    overwatchCentered = Signal(bool)  # the ⌖ button
     menuRequested = Signal()  # the ☰ button on a round screen (no toolbar there)
 
     @Slot()
@@ -39,11 +40,10 @@ class Bridge(QObject):
         try:
             v = json.loads(payload)
             v = {"lat": _finite(v["lat"]), "lon": _finite(v["lon"]), "zoom": int(v["zoom"]),
-                 "radius_nm": _finite(v["radius_nm"]),
-                 "bbox": tuple(_finite(x) for x in v["bbox"]), "capped": bool(v.get("capped"))}
+                 "radius_nm": _finite(v["radius_nm"]), "capped": bool(v.get("capped"))}
             # longitudes may exceed ±180 after panning around the world (worldCopyJump)
             if not (-90 <= v["lat"] <= 90 and abs(v["lon"]) <= 720 and 0 <= v["zoom"] <= 20
-                    and 0 <= v["radius_nm"] and len(v["bbox"]) == 4):
+                    and 0 <= v["radius_nm"]):
                 raise ValueError("out of range")
         except (ValueError, KeyError, TypeError, OverflowError) as e:
             log.warning("bad view payload %r: %s", payload, e)
@@ -62,6 +62,10 @@ class Bridge(QObject):
             log.warning("bad overwatch pin %r: %s", str(payload)[:80], e)
             return
         self.overwatchPinned.emit(lat, lon)
+
+    @Slot(bool)
+    def setOverwatchCentered(self, on: bool):
+        self.overwatchCentered.emit(on is True)
 
     @Slot()
     def showMenu(self):

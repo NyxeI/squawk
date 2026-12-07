@@ -2,11 +2,10 @@
 """OpenSky Network REST source (anonymous or OAuth2 client credentials)."""
 from __future__ import annotations
 
-import math
 import threading
 import time
 
-from squawk.sources.base import (EMERGENCY_SQUAWKS, no_extras, MAX_RADIUS_NM, Quota, RateLimiter,
+from squawk.sources.base import (EMERGENCY_SQUAWKS, no_extras, Quota, RateLimiter,
                                    Source, SourceError, clean_str, http_request)
 
 API = "https://opensky-network.org/api"
@@ -94,19 +93,6 @@ def parse_opensky_track(data) -> list[list]:
     return out
 
 
-def clamp_bbox(lat, lon, radius_nm, bbox):
-    """Intersect the view bbox with the square around the (capped) query circle."""
-    r = min(radius_nm, MAX_RADIUS_NM)
-    dlat = r / 60.0
-    dlon = r / (60.0 * max(0.05, math.cos(math.radians(lat))))
-    cw, ce = lon - dlon, lon + dlon
-    if cw < -180 or ce > 180:  # circle crosses the date line: don't cut the box at it
-        cw, ce = -180, 180
-    s, w, n, e = bbox
-    return (max(s, lat - dlat, -90), max(w, cw, -180),
-            min(n, lat + dlat, 90), min(e, ce, 180))
-
-
 class TokenManager:
     """OAuth2 client-credentials token, refreshed a minute before it expires."""
 
@@ -165,7 +151,7 @@ class OpenSkySource(Source):
         return parse_opensky_track(data)
 
     def fetch_area(self, lat, lon, radius_nm, bbox):
-        s, w, n, e = clamp_bbox(lat, lon, radius_nm, bbox)
+        s, w, n, e = bbox  # coarse_query's square around the blurred circle
         params = {"lamin": f"{s:.4f}", "lomin": f"{w:.4f}", "lamax": f"{n:.4f}",
                   "lomax": f"{e:.4f}", "extended": 1}
         self._last = parse_opensky(self._get(params))

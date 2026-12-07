@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import argparse
+import functools
 import json
 import logging
 import math
@@ -12,7 +13,7 @@ import time
 from pathlib import Path
 
 from PySide6.QtCore import QObject, QPoint, QRunnable, QThreadPool, QTimer, QUrl, Qt, Signal
-from PySide6.QtGui import QDesktopServices, QIcon, QKeySequence, QShortcut
+from PySide6.QtGui import QDesktopServices, QFontDatabase, QIcon, QKeySequence, QShortcut
 from PySide6.QtWebChannel import QWebChannel
 from PySide6.QtWebEngineCore import QWebEnginePage, QWebEngineProfile, QWebEngineSettings
 from PySide6.QtWebEngineWidgets import QWebEngineView
@@ -35,6 +36,86 @@ log = logging.getLogger("squawk")
 ROOT = Path(__file__).resolve().parent.parent
 WEB = ROOT / "web"
 ICON = ROOT / "packaging" / "squawk.svg"
+ARROWS = Path(__file__).resolve().parent / "icons"  # spinbox/combo chevrons: QSS takes no data: URLs
+
+
+# Colour tokens shared with web/style.css (details panel, overlays). Grayscale in both looks:
+# colour on screen belongs to the map and the scope, not to the controls.
+INK, RULE, TEXT, ACCENT, ALERT, RAISE, MID = range(7)
+TOKENS = ("#0b0c0d", "#3a3d40", "#ffffff", "#ffffff", "#ff4a4a", "#26292c", "#9aa1a8")
+
+
+@functools.cache
+def mono_family() -> str:
+    """The panel's JetBrains Mono (bundled as WOFF2); the system monospace where Qt can't read it."""
+    fams = [f for n in ("Regular", "Bold")
+            for f in QFontDatabase.applicationFontFamilies(
+                QFontDatabase.addApplicationFont(str(WEB / "fonts" / f"JetBrainsMono-{n}.woff2")))]
+    if not fams:
+        log.debug("JetBrains Mono not loadable here, using the system monospace")
+        return QFontDatabase.systemFont(QFontDatabase.FixedFont).family()
+    return fams[0]
+
+
+def overlay_style(w: QWidget, px: int = 12):
+    """Settings dialog and the round-screen menu: same look as the page's overlays."""
+    t = TOKENS
+    for lab in w.findChildren(QLabel):  # rich-text links ignore QSS colours
+        lab.setText(lab.text().replace("<a href", f"<a style='color: {t[TEXT]}' href"))
+    # The font as QSS, not setFont(): only QSS reaches pop-ups (submenus, combo box lists).
+    w.setStyleSheet(w.styleSheet() + _qss(t) + f"""
+        QWidget {{ font: {px}px "{mono_family()}"; }}
+        QDialog, QMenu, QScrollArea, QScrollArea > QWidget > QWidget {{ background: {t[INK]}; }}
+        QMenu {{ border: 1px solid {t[RULE]}; }}
+        QMenu::item:selected {{ background: {t[RAISE]}; }}""")
+
+
+def _qss(t) -> str:
+    """Colours as QSS: once a widget has a stylesheet, Qt ignores palettes set on its parents."""
+    return f"""
+        QWidget {{ color: {t[TEXT]}; selection-background-color: {t[ACCENT]};
+                   selection-color: {t[INK]}; }}
+        QLabel, QCheckBox {{ background: transparent; }}
+        QLineEdit, QSpinBox, QDoubleSpinBox, QComboBox, QPushButton {{
+            background: {t[INK]}; border: 1px solid {t[RULE]}; border-radius: 0; padding: 2px 5px; }}
+        QLineEdit:focus, QSpinBox:focus, QDoubleSpinBox:focus, QComboBox:focus,
+        QPushButton:hover, QPushButton:focus {{ border-color: {t[TEXT]}; }}
+        QPushButton:default {{ border-color: {t[ACCENT]}; }}
+        QComboBox QAbstractItemView {{ background: {t[INK]}; border: 1px solid {t[RULE]}; }}
+        QAbstractSpinBox {{ padding-right: 18px; }}
+        QAbstractSpinBox::up-button, QAbstractSpinBox::down-button {{ width: 16px; border: none;
+            border-left: 1px solid {t[RULE]}; subcontrol-origin: border; }}
+        QAbstractSpinBox::up-button {{ subcontrol-position: top right; }}
+        QAbstractSpinBox::down-button {{ subcontrol-position: bottom right; }}
+        QAbstractSpinBox::up-arrow {{ image: url({(ARROWS / "up.svg").as_posix()}); width: 8px; }}
+        QAbstractSpinBox::down-arrow, QComboBox::down-arrow {{
+            image: url({(ARROWS / "down.svg").as_posix()}); width: 8px; }}
+        QComboBox::drop-down {{ border: none; width: 18px; }}
+        QCheckBox::indicator {{ width: 11px; height: 11px; border: 1px solid {t[TEXT]};
+                                background: {t[INK]}; }}
+        QCheckBox::indicator:checked {{ background: {t[ACCENT]}; border-color: {t[ACCENT]}; }}
+        QCheckBox::indicator:disabled {{ border-color: {t[RULE]}; }}
+        QScrollBar:vertical {{ background: {t[INK]}; width: 10px; margin: 0; }}
+        QScrollBar::handle:vertical {{ background: {t[RULE]}; min-height: 24px; }}
+        QScrollBar::add-line, QScrollBar::sub-line, QScrollBar::add-page, QScrollBar::sub-page {{
+            height: 0; background: none; }}
+
+        QLineEdit:disabled, QComboBox:disabled, QSpinBox:disabled, QLabel:disabled,
+        QCheckBox:disabled {{ color: {t[RULE]}; }}"""
+
+
+def chrome_qss(radar: bool) -> str:
+    """Toolbar: a clear on-state for Radar view / Overwatch; in radar view also the dark chrome.
+    The on-state names both colours, so a light or dark desktop theme can't make it unreadable."""
+    t = TOKENS
+    qss = f"""QToolButton {{ border: 1px solid transparent; padding: 3px 7px; }}
+              QToolButton:hover {{ border-color: {t[RULE]}; }}
+              QToolButton:checked {{ border-color: {t[MID]}; background: {t[RULE]}; color: {t[TEXT]}; }}"""
+    if radar:
+        qss += _qss(t) + f"""QToolBar, QStatusBar {{ background: {t[INK]}; border: none; }}
+                   QToolBar {{ border-bottom: 1px solid {t[RULE]}; }}
+                   QStatusBar {{ border-top: 1px solid {t[RULE]}; }}"""
+    return qss
 
 
 def area_query(view: dict, overwatch: dict):
@@ -42,8 +123,8 @@ def area_query(view: dict, overwatch: dict):
     one aircraft and would miss others entering the circle), otherwise the view."""
     if overwatch["on"]:
         lat, lon = overwatch["pin"]
-        return coarse_query(lat, lon, float(overwatch["radius_nm"]), view["bbox"])
-    return coarse_query(view["lat"], view["lon"], min(view["radius_nm"], 250.0), view["bbox"])
+        return coarse_query(lat, lon, float(overwatch["radius_nm"]))
+    return coarse_query(view["lat"], view["lon"], min(view["radius_nm"], 250.0))
 
 
 # ---------------------------------------------------------------- background jobs
@@ -186,6 +267,12 @@ class SettingsDialog(QDialog):
         self.ow_zoom = QSpinBox(minimum=8, maximum=15)
         self.ow_zoom.setValue(settings.overwatch_zoom)
         form.addRow("Tracking zoom", self.ow_zoom)
+        self.ow_centered = QCheckBox("Centred: keep the whole watch circle in view (no zoom, "
+                                     "no following)")
+        self.ow_centered.setChecked(settings.overwatch_centered)
+        self.ow_zoom.setEnabled(not settings.overwatch_centered)
+        self.ow_centered.toggled.connect(lambda on: self.ow_zoom.setEnabled(not on))
+        form.addRow(self.ow_centered)
         self.ow_history = QCheckBox("Load flight history for the tracked aircraft "
                                     "(2 adsb.lol requests per new aircraft)")
         self.ow_history.setChecked(settings.overwatch_history)
@@ -256,15 +343,18 @@ class SettingsDialog(QDialog):
         self.remember.setChecked(settings.remember_view)
         form.addRow(self.remember)
         self.error = QLabel()
-        self.error.setStyleSheet("color: #c01c28")
+        self.error.setStyleSheet(f"color: {TOKENS[ALERT]}")
         self.error.setWordWrap(True)
         self.error.hide()
         form.addRow(self.error)
         bb = QDialogButtonBox(QDialogButtonBox.Save | QDialogButtonBox.Cancel)
         bb.accepted.connect(self._check_and_accept)
         bb.rejected.connect(self.reject)
+        for b in bb.buttons():
+            b.setIcon(QIcon())  # flat text buttons, like the page's overlays
         outer.addWidget(bb)  # outside the scroll area: always visible
-        self.resize(620, 720)
+        self.resize(720, 720)  # monospace is wide, and checkbox text doesn't wrap
+        overlay_style(self)
 
     def _check_and_accept(self):
         url = self.proxy.text().strip()
@@ -435,6 +525,9 @@ class MainWindow(QMainWindow):
         self.bridge.selected.connect(self._on_selected)
         self.bridge.overwatchPinned.connect(self._on_overwatch_pinned)
         self.bridge.menuRequested.connect(self._show_menu)
+        self.bridge.overwatchCentered.connect(self._on_overwatch_centered)
+
+        self.page.renderProcessTerminated.connect(self._on_renderer_gone)
 
         self.webview = QWebEngineView(self)
         self.webview.setPage(self.page)
@@ -447,9 +540,19 @@ class MainWindow(QMainWindow):
             self.page.runJavaScript(code)
 
     # ------------------------------------------------------------ JS events
+    def _on_renderer_gone(self, status, _exit_code):
+        """The page's process died (e.g. out of memory on a Pi): load it again. Without this
+        the window stays blank while polling goes on. _on_js_ready sets it up as on start."""
+        if status == QWebEnginePage.RenderProcessTerminationStatus.NormalTerminationStatus:
+            return
+        log.error("map page stopped (%s); reloading", status.name)
+        self.js_ready = False
+        self.webview.load(self.page.home)
+
     def _on_js_ready(self):
         self.js_ready = True
-        lat, lon, zoom = self.settings.view
+        v = self.view  # after a reload: where the map was, even with "remember position" off
+        lat, lon, zoom = (v["lat"], v["lon"], v["zoom"]) if v else self.settings.view
         cfg = {'center': [lat, lon], 'zoom': zoom, 'version': __version__,
                'display': self.settings.display}
         self.js(f"App.init({json.dumps(cfg)})")
@@ -592,6 +695,9 @@ class MainWindow(QMainWindow):
         self.radar_action.blockSignals(False)
         self.toolbar.setVisible(not self.settings.round_screen)
         self.statusBar().setVisible(not self.settings.round_screen)
+        radar = self.settings.style == "radar"
+        self.toolbar.setStyleSheet(chrome_qss(radar))
+        self.statusBar().setStyleSheet(chrome_qss(radar))
         self.js(f"App.setStyle({json.dumps(self.settings.display)})")
 
     def _show_menu(self):
@@ -599,7 +705,8 @@ class MainWindow(QMainWindow):
         opens this menu in the middle instead. Large items for touch."""
         m = QMenu(self)
         m.setAttribute(Qt.WA_DeleteOnClose)
-        m.setStyleSheet("QMenu { font-size: 18px; } QMenu::item { padding: 10px 28px; }")
+        m.setStyleSheet("QMenu::item { padding: 10px 28px; }")
+        overlay_style(m, px=18)
         src = m.addMenu("Source")
         src.setEnabled(self.source_box.isEnabled())
         for i in range(self.source_box.count()):
@@ -642,6 +749,11 @@ class MainWindow(QMainWindow):
         self.settings.overwatch_on = on
         self._overwatch_changed()
 
+    def _on_overwatch_centered(self, on: bool):
+        self.settings.overwatch_centered = on
+        self.settings.sync()
+        self._apply_overwatch()  # same fetch area: no new request
+
     def _on_overwatch_pinned(self, lat: float, lon: float):
         self.settings.overwatch_pin = (lat, lon)
         self._overwatch_changed()
@@ -663,6 +775,7 @@ class MainWindow(QMainWindow):
             self.settings.round_screen = dlg.round.isChecked()
             self.settings.overwatch_radius = dlg.ow_radius.value()
             self.settings.overwatch_zoom = dlg.ow_zoom.value()
+            self.settings.overwatch_centered = dlg.ow_centered.isChecked()
             self.settings.overwatch_history = dlg.ow_history.isChecked()
             self.settings.overwatch_triggers = [k for k, cb in dlg.ow_triggers.items() if cb.isChecked()]
             self.settings.overwatch_circles = [
@@ -704,7 +817,9 @@ class MainWindow(QMainWindow):
         if gen != self.gen:
             return
         if err is None:
-            self.history[hex_] = (time.monotonic(), points)
+            now = time.monotonic()  # drop expired traces, or a kiosk keeps every one it ever fetched
+            self.history = {h: v for h, v in self.history.items() if now - v[0] < self.HISTORY_TTL_S}
+            self.history[hex_] = (now, points)
         self._send_history(hex_, points, err.message if err else None)
 
     def _send_history(self, hex_, points, error):

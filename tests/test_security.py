@@ -30,8 +30,7 @@ def test_coarse_query_covers_view_and_hides_position():
     for _ in range(2000):
         lat, lon = rng.uniform(-80, 80), rng.uniform(-180, 180)
         r = rng.choice([0.5, 3, 20, 80, 200, 250])
-        bbox = (lat - r / 60, lon - 1, lat + r / 60, lon + 1)
-        qlat, qlon, qr, qb = coarse_query(lat, lon, r, bbox)
+        qlat, qlon, qr, qb = coarse_query(lat, lon, r)
         assert qlat * 2 == round(qlat * 2) and qlon * 2 == round(qlon * 2)  # on the 0.5° grid
         assert qr % 25 == 0 and 25 <= qr <= 250
         if r + distance_nm(qlat, qlon, lat, lon) <= 250:  # the whole view is still covered
@@ -45,30 +44,26 @@ def test_coarse_query_covers_view_and_hides_position():
 
 
 def test_coarse_query_bbox_from_circle_only():
-    lat, lon, r, b = coarse_query(50.10, 8.61, 30, (49.6, 7.8, 50.6, 9.4))
+    lat, lon, r, b = coarse_query(50.10, 8.61, 30)
     assert b == pytest.approx((lat - r / 60, lon - r / (60 * math.cos(math.radians(lat))),
                                lat + r / 60, lon + r / (60 * math.cos(math.radians(lat)))))
 
 
 def test_coarse_query_same_cell_same_request():
     # two different spots inside one cell, zoomed in: the server can't tell them apart
-    a = coarse_query(50.10, 8.61, 2.0, (50.08, 8.58, 50.12, 8.64))
-    b = coarse_query(49.90, 8.40, 2.0, (49.88, 8.37, 49.92, 8.43))
+    a = coarse_query(50.10, 8.61, 2.0)
+    b = coarse_query(49.90, 8.40, 2.0)
     assert a == b
 
 
 def test_coarse_query_wrapped_longitude():
-    assert coarse_query(50.0, 370.2, 30, (49.7, 369.8, 50.3, 370.6)) == \
-        coarse_query(50.0, 10.2, 30, (49.7, 9.8, 50.3, 10.6))
+    assert coarse_query(50.0, 370.2, 30) == coarse_query(50.0, 10.2, 30)
 
 
 def test_coarse_query_date_line():
     # Fiji at 179.8°E: the center snaps to -180; the OpenSky box must still cover both sides
-    from squawk.sources.opensky import clamp_bbox
-    lat, lon, r, b = coarse_query(-17.0, 179.8, 100, (-18.7, 178.0, -15.3, 181.6))
-    assert b[1] == -180 and b[3] == 180
-    s, w, n, e = clamp_bbox(lat, lon, r, b)
-    assert (w, e) == (-180, 180)  # 178°E and 178°W both inside
+    lat, lon, r, b = coarse_query(-17.0, 179.8, 100)
+    assert (b[1], b[3]) == (-180, 180)  # 178°E and 178°W both inside
 
 
 # ------------------------------------------------------------------ proxy
@@ -219,12 +214,12 @@ def test_bridge_validation(qapp_or_skip):
     assert got["sel"] == ["3c6444", "~2a0b1c", ""]
     b.search("x" * 500)
     assert got["q"] == ["x" * 32]
-    good = {"lat": 50, "lon": 8, "zoom": 8, "radius_nm": 60, "bbox": [49, 7, 51, 9]}
+    good = {"lat": 50, "lon": 8, "zoom": 8, "radius_nm": 60}
     b.onViewChanged(json.dumps(good))
-    for bad in [dict(good, lat=91), dict(good, radius_nm=-1), dict(good, bbox=[1, 2]),
-                dict(good, zoom=99), dict(good, lon="x")]:
+    for bad in [dict(good, lat=91), dict(good, radius_nm=-1), dict(good, zoom=99),
+                dict(good, lon="x")]:
         b.onViewChanged(json.dumps(bad))
-    b.onViewChanged('{"lat": NaN, "lon": 8, "zoom": 8, "radius_nm": 1, "bbox": [1,2,3,4]}')
+    b.onViewChanged('{"lat": NaN, "lon": 8, "zoom": 8, "radius_nm": 1}')
     assert len(got["view"]) == 1
 
 

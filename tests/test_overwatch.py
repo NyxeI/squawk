@@ -16,7 +16,7 @@ def _settings(tmp_path):
 
 def test_overwatch_defaults_off_without_pin(tmp_path):
     s = _settings(tmp_path)
-    assert s.overwatch == {"on": False, "pin": None, "radius_nm": 25, "zoom": 11,
+    assert s.overwatch == {"on": False, "pin": None, "radius_nm": 25, "zoom": 11, "centered": False,
                            "circles": [{"name": "Overhead", "priority": False, "radius_m": 500.0}],
                            "triggers": []}
     s.overwatch_on = True  # on, but no pin yet: the page must not track
@@ -31,6 +31,8 @@ def test_overwatch_roundtrip_and_clamping(tmp_path):
     s2 = _settings(tmp_path)
     ow = s2.overwatch
     assert (ow["on"], ow["pin"], ow["radius_nm"], ow["zoom"]) == (True, (50.03, 8.57), 250, 8)
+    s2.overwatch_centered = True
+    assert _settings(tmp_path).overwatch["centered"] is True
     s2.overwatch_pin = None
     assert s2.overwatch_pin is None and s2.overwatch["on"] is False
     s2.q.setValue("overwatch/lat", 91)
@@ -70,9 +72,9 @@ def test_overwatch_history_off_by_default(tmp_path):
 def test_fetch_area_follows_blurred_pin_not_view():
     pytest.importorskip("PySide6.QtWebEngineWidgets", exc_type=ImportError)
     from squawk.app import area_query
-    view = {"lat": 48.0, "lon": 2.0, "radius_nm": 10.0, "bbox": (47.9, 1.9, 48.1, 2.1)}
+    view = {"lat": 48.0, "lon": 2.0, "radius_nm": 10.0}
     off = {"on": False, "pin": None, "radius_nm": 25, "zoom": 11}
-    assert area_query(view, off) == coarse_query(48.0, 2.0, 10.0, view["bbox"])
+    assert area_query(view, off) == coarse_query(48.0, 2.0, 10.0)
     on = {"on": True, "pin": (50.037, 8.562), "radius_nm": 25, "zoom": 11}
     lat, lon, r, _ = area_query(view, on)
     assert (lat, lon) == (50.0, 8.5)  # grid cell, not the exact pin

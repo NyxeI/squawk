@@ -228,31 +228,44 @@ if mode == "interaction":
     at(37, lambda: js(OW_STATE, lambda s: (
         check("overwatch locks on: selected, tracking zoom, centred",
               s["target"] and s["sel"] == s["target"] and s["zoom"] == 11 and s["off"] < 20
-              and "tracking" in (s["status"] or ""), s), shot("4-overwatch-tracking"))))
+              and "tracking" in (s["status"] or "").lower(), s), shot("4-overwatch-tracking"))))
     at(37.5, lambda: js("""const r = {}; for (const tr of document.querySelectorAll('#p-fields tr:not(.sec)'))
                               r[tr.cells[0].textContent] = tr.cells[1].textContent; return r['Flight path'];""",
                         lambda fp: check("overwatch skips history by default (and loads none)",
                                          "Overwatch doesn't load history" in (fp or ""), fp)))
     # tapping another aircraft hands it to Overwatch; tapping the map gives control back
-    at(38, lambda: js("""const d = App._debug(), b = d.map.getBounds();
-                         for (const [h, e] of d.store) if (h !== d.ow.target && !e.d.on_ground
-                             && b.contains([e.d.lat, e.d.lon])) { e.marker.fire('click'); return h; }
-                         return null;""", lambda h: ow_template.update(tapped=h)))
+    TAP_OTHER = """const d = App._debug(), b = d.map.getBounds();
+                   for (const [h, e] of d.store) if (h !== d.ow.target && !e.d.on_ground
+                       && b.contains([e.d.lat, e.d.lon])) { e.marker.fire('click'); return h; }
+                   return null;"""
+    at(38, lambda: js(TAP_OTHER, lambda h: ow_template.update(tapped=h)))
     at(39.5, lambda: js(OW_STATE, lambda s: check(
         "overwatch follows a tapped aircraft instead of its own pick",
         s["target"] == ow_template.get("tapped") and s["sel"] == s["target"] and s["off"] < 20
-        and "following your pick" in (s["status"] or ""), s)))
+        and "following your pick" in (s["status"] or "").lower(), s)))
     at(40, lambda: js("App._debug().map.fire('click'); return 1", lambda _: None))
     at(41.5, lambda: js(OW_STATE, lambda s: check(
         "tap on the map: overwatch picks and selects again",
-        s["target"] and s["sel"] == s["target"] and "tracking" in (s["status"] or ""), s)))
+        s["target"] and s["sel"] == s["target"] and "tracking" in (s["status"] or "").lower(), s)))
+    # ⌖ changes only the view: a tapped aircraft stays followed; off zooms back to it
+    at(42, lambda: js(TAP_OTHER, lambda h: ow_template.update(tapped2=h)))
+    at(42.6, lambda: js("document.querySelector('.centred-control a').click(); return 1", lambda _: None))
+    at(43.2, lambda: js(OW_STATE, lambda s: check(
+        "⌖ on keeps the tapped aircraft followed and selected, whole circle in view",
+        s["target"] == ow_template.get("tapped2") and s["sel"] == s["target"] and s["circleInView"]
+        and "following your pick" in (s["status"] or "").lower() and w.settings.overwatch_centered, s)))
+    at(43.3, lambda: js("document.querySelector('.centred-control a').click(); return 1", lambda _: None))
+    at(43.9, lambda: js(OW_STATE, lambda s: check(
+        "⌖ off: back to the tracking zoom on the same aircraft",
+        s["target"] == ow_template.get("tapped2") and s["zoom"] == 11 and s["off"] < 20
+        and not w.settings.overwatch_centered, s)))
     at(44, lambda: js(OW_STATE, lambda s: check("overwatch keeps it centred after polls",
                                                 s["target"] and s["off"] < 20, s)))
     at(44.5, lambda: w._on_overwatch_pinned(0.0, -30.0))  # mid-Atlantic, no mock traffic
     at(46, lambda: js(OW_STATE, lambda s: (
         check("empty circle -> standby view, nothing selected",
               s["target"] is None and s["sel"] is None and s["standby"] and s["circleInView"]
-              and "standby" in (s["status"] or ""), s), shot("4b-overwatch-standby"))))
+              and "standby" in (s["status"] or "").lower(), s), shot("4b-overwatch-standby"))))
     # ◎ is hidden while Overwatch is on
     at(46.2, lambda: js("const c = document.querySelector('.pin-control'); return c.hidden || !c.offsetWidth",
                         lambda hidden: check("◎ hidden while Overwatch is on", hidden is True, hidden)))
@@ -282,7 +295,7 @@ if mode == "interaction":
     OW_IN = """const d = App._debug(), st = document.getElementById('ow-status'),
                   t = document.getElementById('toast');
                return {target: d.ow.target, status: st.hidden ? null : st.textContent,
-                       toast: t.hidden ? null : t.textContent, layers: d.owLayer.getLayers().length,
+                       toast: t.hidden ? null : t.textContent, toastBg: getComputedStyle(t).backgroundColor, layers: d.owLayer.getLayers().length,
                        ring: [...d.store.values()].filter(e => e.el.classList.contains('ow-in'))
                                                   .map(e => e.d.hex)};"""
     def ow_triggers_on():
@@ -292,8 +305,9 @@ if mode == "interaction":
     at(49.5, ow_triggers_on)
     at(50, lambda: ow_inject(("f00001", "CIV1", 0.05, False), ("f00002", "MIL1", -0.2, True)))
     at(51, lambda: js(OW_IN, lambda s: check(
-        "trigger: farther military beats closer civil, toast shown",
+        "trigger: farther military beats closer civil, toast shown (not red: it's no error)",
         s["target"] == "f00002" and "military in range" in (s["toast"] or "")
+        and s["toastBg"] == "rgb(11, 12, 13)"
         and s["layers"] == 3 and not s["ring"], s)))
     at(51.5, lambda: ow_inject(("f00003", "OVH1", 0.002, False)))
     at(52.5, lambda: js(OW_IN, lambda s: (check(
@@ -309,8 +323,29 @@ if mode == "interaction":
     at(54, lambda: js(OW_IN, lambda s: check(
         "priority circle beats the military trigger",
         s["target"] == "f00003" and "in Overhead" in (s["toast"] or ""), s)))
-    at(54.5, lambda: w.ow_action.setChecked(False))
-    at(55.5, lambda: js(OW_IN, lambda s: check("overwatch off: rings cleared", not s["ring"], s)))
+    at(54.1, lambda: js("""const c = document.querySelector('.centred-control'), b = c.getBoundingClientRect(),
+                              t = document.getElementById('ow-status').getBoundingClientRect();
+                           const r = {shown: !c.hidden && c.offsetWidth > 0,
+                                      icons: document.querySelectorAll('.pin-control svg, .centred-control svg').length,
+                                      overlap: b.right > t.left && t.right > b.left && b.bottom > t.top && t.bottom > b.top};
+                           c.querySelector('a').click(); return r;""",
+                        lambda s: check("⌖ shown while Overwatch is on, not under the status line; ◎ ⌖ drawn as SVG",
+                                        s["shown"] and not s["overlap"] and s["icons"] == 2, s)))
+    at(54.8, lambda: js("""const d = App._debug(), m = d.map,
+                                  a = getComputedStyle(document.querySelector('.centred-control a'));
+                            return {target: d.ow.target, sel: App.stats().selected, fg: a.color, bg: a.backgroundColor,
+                                    off: m.latLngToContainerPoint(d.ow.pin).distanceTo(m.getSize().divideBy(2)),
+                                    circleInView: m.getBounds().contains(d.owLayer.getLayers()[0].getBounds())};""",
+                         lambda s: (check("⌖ click -> centred overwatch: tracks + selects, circle centred, stored",
+                                          s["target"] and s["sel"] == s["target"] and s["off"] < 3
+                                          and s["circleInView"] and w.settings.overwatch_centered, s),
+                                    check("⌖ on: white on ink, readable",
+                                          s["fg"] == "rgb(255, 255, 255)" and s["bg"] == "rgb(11, 12, 13)", s))))
+    at(54.9, lambda: js("document.querySelector('.centred-control a').click(); return 1",
+                        lambda _: None))
+    at(55.0, lambda: w.ow_action.setChecked(False))
+    at(55.5, lambda: js(OW_IN, lambda s: check("overwatch off: rings cleared, ⌖ toggled back off",
+                                               not s["ring"] and not w.settings.overwatch_centered, s)))
     # no track in the data: the icon points where the aircraft moved (south-east), not north
     def no_track(lat, lon):
         a = dict(ow_template, hex="f00010", callsign="NOTRK", reg=None, lat=lat, lon=lon,
@@ -321,7 +356,17 @@ if mode == "interaction":
     at(56.2, lambda: js("const e = App._debug().store.get('f00010'); return [e.course, e.rot.style.transform]",
                         lambda r: check("icon without track points along its movement (SE)",
                                         r and 130 < r[0] < 140 and "rotate(135deg)" in r[1], r)))
-    END = 56.5
+    if sys.platform != "win32":  # killing the page process: not tried on Windows
+        def kill_page():
+            import os
+            import signal
+            os.kill(w.page.renderProcessPid(), signal.SIGKILL)
+        at(56.4, lambda: js("App._debug().map.setView([50.04, 8.56], 8); return 1", lambda _: None))  # traffic
+        at(57.5, kill_page)
+        at(61, lambda: js("return {...App.stats(), map: !!App._debug().map}", lambda r: check(
+            "page process killed -> page reloaded with aircraft", w.js_ready and r and r["map"]
+            and r["count"] > 0, r)))
+    END = 61.5
 
 # ------------------------------------------------------------------ round screen (720×720)
 elif mode == "round":
@@ -339,6 +384,8 @@ elif mode == "round":
       const p = q('#panel').getBoundingClientRect(), bd = q('#band').getBoundingClientRect();
       return {W, H, round: document.body.classList.contains('round'),
               menu: out(q('#round-menu')), zoom: out(q('.leaflet-control-zoom')), pinbtn: out(q('.pin-control')),
+              centbtn: out(q('.centred-control')), now: out(q('#p-now')),
+              nowVals: [...document.querySelectorAll('#p-now div')].map(x => x.textContent),
               attr: out(q('.leaflet-control-attribution')), panel: out(q('#panel')),
               tip: out(q('#tip')), ow: out(q('#ow-status')), toast: out(q('#toast')),
               notice: out(q('#notice')), panelTop: p.top,
@@ -414,28 +461,51 @@ elif mode == "round":
         check("round: overwatch tracks with the aircraft above the panel, status inside",
               s["target"] and s["acY"] is not None and s["acY"] < s["panelTop"] - 20
               and inside(s, "panel", "ow", "toast"), s),
-        check("round: ◎ hidden while Overwatch is on", s["pinbtn"] is None, s), shot("r4-tracking"))))
-    at(13.5, lambda: w._on_overwatch_pinned(0.0, -30.0))  # mid-Atlantic, no mock traffic
-    at(15, lambda: round_js(lambda s: check("round: standby centres the watch circle",
+        check("round: key figures visible inside the circle, 4 values",
+              s["now"] is not None and inside(s, "now") and len(s["nowVals"]) == 4
+              and all(v and v != "—" for v in s["nowVals"][:3]), s),
+        check("round: ◎ hidden while Overwatch is on, ⌖ inside the circle",
+              s["pinbtn"] is None and s["centbtn"] is not None and inside(s, "centbtn"), s),
+        shot("r4-tracking"))))
+    at(13.1, lambda: js("""const r = (id) => document.getElementById(id).getBoundingClientRect();
+        App.setError('adsb.fi: request timed out'); App.toast('Overwatch: MIL1 military in range');
+        const o = r('ow-status'), n = r('notice'), t = r('toast');
+        App.setError(null); document.getElementById('toast').hidden = true;
+        return {ow: [o.top, o.bottom], notice: [n.top, n.bottom], toast: [t.top, t.bottom]};""",
+                        lambda b: check("round: status, error notice and toast don't overlap",
+                                        b["ow"][1] <= b["notice"][0] and b["notice"][1] <= b["toast"][0], b)))
+    at(13.5, lambda: w._on_overwatch_centered(True))
+    at(14.2, lambda: js("""const d = App._debug(), m = d.map, c = d.owLayer.getLayers()[0].getBounds(),
+                              band = document.getElementById('band').getBoundingClientRect();
+                           return {sel: App.stats().selected, target: d.ow.target, bandTop: band.top,
+                                   top: m.latLngToContainerPoint(c.getNorthWest()).y,
+                                   bottom: m.latLngToContainerPoint(c.getSouthEast()).y};""",
+                        lambda s: (check("round + Centred: whole watch circle above the details band",
+                                         s["target"] and s["sel"] == s["target"] and s["bandTop"] > 0
+                                         and s["top"] >= 0 and s["bottom"] <= s["bandTop"], s),
+                                   shot("r4b-centred"))))
+    at(14.3, lambda: w._on_overwatch_centered(False))
+    at(15, lambda: w._on_overwatch_pinned(0.0, -30.0))  # mid-Atlantic, no mock traffic
+    at(16.5, lambda: round_js(lambda s: check("round: standby centres the watch circle",
                                             s["standby"] and s["pinOff"] < 3, s)))
-    at(15.5, lambda: js("App._debug().map.panBy([150, 90], {animate: false}); return 1", lambda _: None))
-    at(16, lambda: round_js(lambda s: check("round: tooltip and band gone after deselect, map dragged off-centre",
+    at(17, lambda: js("App._debug().map.panBy([150, 90], {animate: false}); return 1", lambda _: None))
+    at(17.5, lambda: round_js(lambda s: check("round: tooltip and band gone after deselect, map dragged off-centre",
                                             s["tip"] is None and s["band"] is None and s["pinOff"] > 100, s)))
-    at(23, lambda: round_js(lambda s: (check("standby re-centres after the map was dragged",
+    at(24.5, lambda: round_js(lambda s: (check("standby re-centres after the map was dragged",
                                              s["standby"] and s["pinOff"] < 3, s), shot("r5-standby"))))
     def radar_black():
         w.settings.radar_background = "black"  # longest map credit (+ Natural Earth)
         w.radar_action.setChecked(True)
-    at(23.5, radar_black)
-    at(25, lambda: round_js(lambda s: (check("round radar: everything inside the circle",
+    at(25, radar_black)
+    at(26.5, lambda: round_js(lambda s: (check("round radar: everything inside the circle",
                                              inside(s, "menu", "zoom", "attr", "ow"), s), shot("r6-radar"))))
-    at(25.2, lambda: w.ow_action.setChecked(False))
-    at(25.4, lambda: round_js(lambda s: check("round: ◎ shown with Overwatch off, inside the circle",
+    at(26.7, lambda: w.ow_action.setChecked(False))
+    at(26.9, lambda: round_js(lambda s: check("round: ◎ shown with Overwatch off, inside the circle",
                                               s["pinbtn"] is not None and inside(s, "pinbtn", "zoom"), s)))
-    at(25.5, lambda: w._leave_round())
-    at(26.5, lambda: round_js(lambda s: check("leaving round mode brings the toolbar back",
+    at(27, lambda: w._leave_round())
+    at(28, lambda: round_js(lambda s: check("leaving round mode brings the toolbar back",
                                               w.toolbar.isVisible() and not s["round"], s)))
-    END = 27
+    END = 28.5
 
 # ------------------------------------------------------------------ outage (8 s .. 45 s)
 elif mode == "outage":
@@ -529,7 +599,9 @@ elif mode == "radar":
         check("toolbar toggle switches to radar look and saves it",
               r["radar"] and r["dark"] and r["style"] == "radar" and w.settings.style == "radar", r),
         check("all markers are radar targets", r["n"] > 100 and r["rt"] == r["n"] and r["svg"] == 0, r),
-        check("dark map keeps the tiles", r["tiles"], r))))
+        check("dark map keeps the tiles", r["tiles"], r),
+        check("radar: toolbar and status bar dark", all("QStatusBar" in b.styleSheet()
+                                                        for b in (w.toolbar, w.statusBar())), None))))
     at(5.5, lambda: js(PICK_JS, lambda r: (
         log("radar target", r), ctx.update(t=r),
         check("leader line drawn", r and r["h"] == r["lead"] > 0, r),
@@ -590,6 +662,7 @@ elif mode == "radar":
     at(18, lambda: look(lambda r: (
         check("back to map look: silhouettes and tiles restored", not r["radar"] and r["rt"] == 0
               and r["svg"] == r["n"] and r["tiles"] and w.settings.style == "map", r),
+        check("map look: toolbar chrome light again", "QStatusBar" not in w.toolbar.styleSheet(), None),
         shot("radar-4-map-again"))))
     at(18.5, lambda: js("""const c = App._debug().Scope.canvas(), x = c.getContext('2d');
         const px = x.getImageData(0, 0, c.width, c.height).data; let lit = 0;

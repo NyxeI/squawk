@@ -10,7 +10,7 @@ items: `STATUS.md`. Read it first and update it at the end of a session.**
 ```sh
 python -m squawk                 # live (default source adsb.fi)
 python -m squawk --mock          # offline simulated traffic (--mock-count N, --mock-outage A:B)
-python -m pytest -q              # 105 tests incl. offscreen smoke test (~8 s)
+python -m pytest -q              # 104 tests incl. offscreen smoke test (~8 s)
 
 # end-to-end UI checks, offscreen, with throwaway settings
 # (modes: interaction | radar | round | outage | perf | perf-radar | security | live SRC; perf-radar
@@ -95,8 +95,9 @@ Dependencies on this machine come from Arch packages: `pyside6`, `qt6-webengine`
   only from self (bundled JetBrains Mono in `web/fonts/`), images only from
   self/data:/tile.openstreetmap.org). New tile servers or inline scripts need a CSP
   change, and CSP violations show up as JS errors in the checks.
-- Area queries go through `coarse_query()`; never send the exact view. Its bbox is derived from
-  the blurred circle only: snapping the view bbox separately leaked a finer position.
+- Area queries go through `coarse_query(lat, lon, radius)`; never send the exact view. Its bbox
+  (for OpenSky) is derived from the blurred circle only: snapping the view bbox separately once
+  leaked a finer position. The page no longer sends a view bbox at all.
 - The proxy is applied before `QApplication` (`configure_proxy`), via
   `QTWEBENGINE_CHROMIUM_FLAGS`; changes need a restart. A set-but-unusable proxy must keep the
   app offline (fail closed), never fall back to direct.
@@ -113,6 +114,13 @@ Dependencies on this machine come from Arch packages: `pyside6`, `qt6-webengine`
 - `will-change: transform` on 2,000 radar markers doubled pan frame times in software
   rendering (each leader line became a compositor layer); radar targets set it to `auto`.
   The `Scope` canvas redraws on `moveend`, not on every `move` frame.
+- Leaflet drops a `setView()` that arrives during a zoom animation (~250 ms). In `ui_checks`,
+  leave ~0.5 s between a zoom change and the next step that moves the map.
+- Qt `setFont()` doesn't reach pop-ups (submenus, combo box lists); set fonts as QSS
+  (`overlay_style()`).
+- Qt widgets: once a widget has a stylesheet, palettes set on its parents are ignored. The
+  Settings window, ☰ menu and radar toolbar are coloured with QSS (`_qss()` in `app.py`);
+  `TOKENS` there mirrors the colours in `web/style.css`.
 - `fetch`/XHR are blocked by the CSP (`connect-src 'none'`): bundled data is shipped as a
   `.js` file and loaded with a `<script>` element (see `Scope.loadCoast`).
 

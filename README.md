@@ -43,6 +43,9 @@ ADS-B data and needs no API keys.
      aircraft until it leaves the circle, then picks the next one or goes back to standby.
      Click (or tap) another aircraft to follow that one instead, even outside the circle;
      click the empty map to let Overwatch choose again.
+     With **Centred** on (the ⌖ button under the zoom buttons while Overwatch runs, or the
+     checkbox in Settings), the map stays on the whole watch circle instead: the aircraft is
+     still picked and its details open, but Squawk doesn't zoom in or follow it.
   3. To look around freely, switch Overwatch off; the pin stays for next time. The ◎ button
      under the zoom buttons brings the map back to the pin with the whole watch circle in view
      (shown only while Overwatch is off; when it is on, Overwatch decides where the map goes).

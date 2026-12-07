@@ -252,6 +252,15 @@ class Settings:
         self.q.setValue("overwatch/history", bool(v))
 
     @property
+    def overwatch_centered(self) -> bool:
+        """Keep the watch circle centred; the tracked aircraft is selected but not zoomed to."""
+        return self.q.value("overwatch/centered", False, bool)
+
+    @overwatch_centered.setter
+    def overwatch_centered(self, v: bool):
+        self.q.setValue("overwatch/centered", bool(v))
+
+    @property
     def overwatch_circles(self) -> list[dict]:
         """Inner circles around the pin: [{name, diameter_km, priority}], at most 4.
         Stored as JSON; anything malformed falls back to the default Overhead circle."""
@@ -295,16 +304,8 @@ class Settings:
                    for c in self.overwatch_circles]
         return {"on": self.overwatch_on and pin is not None, "pin": pin,
                 "radius_nm": r_nm, "zoom": self.overwatch_zoom,
+                "centered": self.overwatch_centered,
                 "circles": circles, "triggers": self.overwatch_triggers}
-
-    # Reserved for Phase 2 (unit toggle, themes); stored so the format stays stable.
-    @property
-    def units(self) -> str:
-        return self._get("units", "imperial", str)
-
-    @property
-    def theme(self) -> str:
-        return self._get("theme", "light", str)
 
     # ------------------------------------------------------------ secrets
     # Stored in the system keyring when one is available; the INI then only keeps a marker

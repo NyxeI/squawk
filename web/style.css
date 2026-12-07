@@ -24,21 +24,24 @@ body { font: 13px/1.35 system-ui, "Noto Sans", "DejaVu Sans", sans-serif; color:
 .z-far .ac .rot { transform-origin: 50% 50%; scale: .6; }
 .z-mid .ac .rot { transform-origin: 50% 50%; scale: .8; }
 .leaflet-tooltip.ac-tip { padding: 1px 5px; font-weight: 600; font-size: 12px; }
-.pin-control a { font: 18px/30px "DejaVu Sans", sans-serif; cursor: pointer; }
+.pin-control a, .pin-control-on a { display: flex; align-items: center; justify-content: center;
+                                    cursor: pointer; }
+.pin-control svg, .pin-control-on svg { width: 18px; height: 18px; }
+.centred-control.active a, .centred-control.active a:hover { background: #0b0c0d; color: #fff; }
 
-/* ---- overlays ---- */
-#notice, #toast {
-  position: absolute; z-index: 1000; left: 50%; transform: translateX(-50%);
-  background: rgba(29, 35, 43, .88); color: #fff; padding: 6px 12px; border-radius: 6px;
-  box-shadow: 0 2px 8px rgba(0,0,0,.25); pointer-events: none;
+/* ---- overlays: the details panel's look (flat ink, 1 px rule, mono), grayscale in both looks;
+   red only for errors, a white bar for Overwatch and hints ---- */
+#notice, #toast, #ow-status {
+  position: absolute; z-index: 1000; pointer-events: none;
+  background: #0b0c0d; color: #fff; border: 1px solid #3a3d40; padding: 5px 10px;
+  font: 12px/1.45 "JetBrains Mono", monospace;
 }
+#notice, #toast { left: 50%; transform: translateX(-50%); }
 #notice { top: 10px; }
-#toast { bottom: 36px; background: rgba(160, 30, 30, .92); }
-#notice.error { background: rgba(160, 30, 30, .92); }
-#ow-status { position: absolute; z-index: 1000; top: 84px; left: 10px; pointer-events: none;
-             background: rgba(29, 35, 43, .88); color: #fff; padding: 4px 10px; border-radius: 6px;
-             font-size: 12px; }
-.radar #ow-status { background: rgba(10, 20, 14, .9); color: #bfffd0; border: 1px solid #2e4a38; }
+#toast { bottom: 36px; border-left: 3px solid #fff; }
+#notice.error { background: #c01c28; border-color: #c01c28; }
+#ow-status { top: 84px; left: 54px;  /* right of the ⌖ button */
+             border-left: 3px solid #fff; white-space: pre-line; }
 
 /* ---- details panel: flat, black, white monospace text (same in both looks) ---- */
 @font-face { font-family: "JetBrains Mono"; font-weight: 400; font-display: swap;
@@ -82,6 +85,14 @@ body { font: 13px/1.35 system-ui, "Noto Sans", "DejaVu Sans", sans-serif; color:
 #p-badges .gnd { background: #55595d; }
 #p-badges .stale { background: #55595d; }
 #p-badges .unconf { background: #9a5d00; }
+/* key figures: only on the round screen, where the band shows few table rows */
+#p-now { display: none; }
+.round #p-now { display: grid; grid-template-columns: repeat(4, 1fr); text-align: center;
+                padding: 6px 0 8px; border-bottom: 1px solid #3a3d40; }
+.round #p-now div { font-size: 16px; font-weight: 700; white-space: nowrap; }
+.round #p-now div::before { content: attr(data-k); display: block; font-size: 10.5px;
+                            font-weight: 400; opacity: .55; }
+.round #p-route .cities { display: none; }
 #p-route { padding: 8px 12px; border-bottom: 1px solid #3a3d40; }
 #p-route .codes { font-size: 18px; font-weight: 700; letter-spacing: 1px; }
 #p-route .arrow { margin: 0 10px; font-weight: 400; }
@@ -159,20 +170,18 @@ body { font: 13px/1.35 system-ui, "Noto Sans", "DejaVu Sans", sans-serif; color:
 /* the data block already names the aircraft */
 .radar .leaflet-tooltip.ac-tip { display: none; }
 
-/* dark chrome */
-.radar .leaflet-tooltip.ac-tip, .radar .airport-label {
-  background: #0f1612; color: #bfffd0; border-color: #2e4a38; box-shadow: none;
+/* controls and labels: the neutral ink of the panel; green is for the scope only */
+.radar .airport-label {
+  background: #0b0c0d; color: #fff; border-color: #3a3d40; box-shadow: none;
   font-family: "JetBrains Mono", monospace;
 }
-.radar .leaflet-tooltip-top.ac-tip::before, .radar .leaflet-tooltip-top.airport-label::before {
-  border-top-color: #2e4a38;
-}
-.radar .leaflet-bar a { background: #111a15; color: #9fdcb2; border-bottom-color: #2e4a38; }
-.radar .leaflet-bar a:hover { background: #1a271f; }
-.radar .leaflet-bar { border-color: #2e4a38; }
-.radar .leaflet-control-attribution { background: rgba(0, 0, 0, .6); color: #7f9787; }
-.radar .leaflet-control-attribution a { color: #9fdcb2; }
-.radar #notice { background: rgba(10, 20, 14, .9); color: #bfffd0; border: 1px solid #2e4a38; }
+.radar .leaflet-tooltip-top.airport-label::before { border-top-color: #3a3d40; }
+.radar .leaflet-bar a { background: #0b0c0d; color: #fff; border-bottom-color: #3a3d40; }
+.radar .leaflet-bar a:hover { background: #26292c; }
+.radar .leaflet-bar { border-color: #3a3d40; }
+.radar .centred-control.active a, .radar .centred-control.active a:hover { background: #fff; color: #0b0c0d; }
+.radar .leaflet-control-attribution { background: rgba(0, 0, 0, .6); color: #9aa1a8; }
+.radar .leaflet-control-attribution a { color: #cfd6dc; }
 /* Overwatch: aircraft inside an inner circle (e.g. Overhead) */
 .ac.ow-in::after {
   content: ""; position: absolute; left: 50%; top: 50%; width: 36px; height: 36px;
@@ -189,16 +198,16 @@ body { font: 13px/1.35 system-ui, "Noto Sans", "DejaVu Sans", sans-serif; color:
   width: 46px; height: 46px; border-radius: 50%; border: 1px solid #3a3d40; cursor: pointer;
   background: rgba(11, 12, 13, .85); color: #fff; font: 22px/1 "DejaVu Sans", sans-serif;
 }
-.radar #round-menu { border-color: #2e4a38; color: #bfffd0; }
 .round #ow-status { top: calc(2vmin + 54px); left: 50%; transform: translateX(-50%);
                     max-width: 56vmin; text-align: center; }
-.round #notice { top: calc(2vmin + 90px); max-width: 60vmin; text-align: center; }
-.round #toast { bottom: auto; top: calc(2vmin + 130px); max-width: 60vmin; text-align: center; }
+/* below the Overwatch status, which has up to three lines (more if the inner-circle list wraps) */
+.round #notice { top: calc(2vmin + 124px); max-width: 60vmin; text-align: center; }
+.round #toast { bottom: auto; top: calc(2vmin + 176px); max-width: 60vmin; text-align: center; }
 .round #alt-legend { display: none; }  /* no room left beside the panel */
 /* zoom buttons: middle of the left edge, touch-sized */
 .round .leaflet-top.leaflet-left { top: 50%; transform: translateY(-50%); left: 1vmin; }
 .round .leaflet-bar a { width: 40px; height: 40px; line-height: 40px; font-size: 22px; }
-.round .pin-control a { font-size: 24px; }
+.round .pin-control svg, .round .pin-control-on svg { width: 24px; height: 24px; }
 /* map credit: bottom centre (the bottom-right corner is outside the circle) */
 .round .leaflet-bottom.leaflet-right { right: 50%; transform: translateX(50%); bottom: 7vmin; }
 .round .leaflet-control-attribution { white-space: nowrap; background: rgba(11, 12, 13, .75); color: #9aa1a8; }
@@ -211,7 +220,6 @@ body { font: 13px/1.35 system-ui, "Noto Sans", "DejaVu Sans", sans-serif; color:
   display: block; position: absolute; z-index: 999; left: 0; right: 0; top: 64%; bottom: 0;
   background: #0b0c0d; border-top: 2px solid #3a3d40; box-shadow: 0 -4px 14px rgba(0, 0, 0, .45);
 }
-.radar #band { border-top-color: #2e4a38; background: #070b09; }
 .round #panel { top: calc(64% + 2px); bottom: 11vmin; left: 50%; right: auto; width: 58vmin;
                 max-height: none; transform: translateX(-50%); border: none; background: none;
                 font-size: 13px; scrollbar-width: thin; scrollbar-color: #3a3d40 transparent; }

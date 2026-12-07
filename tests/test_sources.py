@@ -8,7 +8,7 @@ from squawk.backoff import Backoff
 from squawk.sources.adsbx_v2 import ADSB_FI, ADSB_LOL, AIRPLANES_LIVE, ADSBXSource, parse_adsbx
 from squawk.sources.base import RateLimiter, SourceError, classify_query
 from squawk.sources.mock import MockSource, distance_nm
-from squawk.sources.opensky import clamp_bbox, parse_opensky
+from squawk.sources.opensky import parse_opensky
 
 FX = Path(__file__).parent / "fixtures"
 KEYS = {"hex", "callsign", "reg", "type", "desc", "operator", "lat", "lon", "alt_ft",
@@ -145,12 +145,6 @@ def test_opensky_conversion():
     assert parse_opensky({"time": 1, "states": None}) == []
 
 
-def test_clamp_bbox():
-    s, w, n, e = clamp_bbox(50, 8, 600, (40, -10, 60, 30))
-    assert n - s == pytest.approx(2 * 250 / 60)
-    assert clamp_bbox(50, 8, 10, (49.9, 7.9, 50.1, 8.1)) == (49.9, 7.9, 50.1, 8.1)
-
-
 # ------------------------------------------------------------------ backoff & limiter
 def test_backoff():
     b = Backoff(cap_s=60)
@@ -240,7 +234,7 @@ def test_quota_headers(monkeypatch):
     q = Quota()
     q.update({"x-ratelimit-limit": "500, 500;w=86400", "x-ratelimit-remaining": "452",
               "x-ratelimit-reset": "18318"})
-    assert (q.limit, q.remaining, q.window_s, q.seconds_to_reset()) == (500, 452, 86400, 18318)
+    assert (q.limit, q.remaining, q.seconds_to_reset()) == (500, 452, 18318)
     o = Quota()
     o.update({"X-Rate-Limit-Remaining": "396"})  # OpenSky: credits, no reset time
     assert o.remaining == 396 and o.seconds_to_reset() is None

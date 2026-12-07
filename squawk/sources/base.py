@@ -163,8 +163,6 @@ class Quota:
         self.limit: int | None = None
         self.remaining: int | None = None
         self.reset_at: float | None = None  # monotonic time when the window resets
-        self.window_s: float | None = None
-        self.updated: float | None = None
 
     @staticmethod
     def _first_int(v):
@@ -177,11 +175,8 @@ class Quota:
         if rem is None:
             return
         now = time.monotonic()
-        self.remaining, self.updated = rem, now
-        lim = headers.get("x-ratelimit-limit") or ""
-        self.limit = self._first_int(lim) or self.limit
-        w = re.search(r"w=(\d+)", lim)
-        self.window_s = float(w.group(1)) if w else self.window_s
+        self.remaining = rem
+        self.limit = self._first_int(headers.get("x-ratelimit-limit")) or self.limit
         reset = self._first_int(headers.get("x-ratelimit-reset"))
         self.reset_at = now + reset if reset is not None else None
 
@@ -275,8 +270,7 @@ GRID_DEG = 0.5  # query centers snap to this grid (~55 km north-south)
 RADIUS_STEP_NM = 25
 
 
-def coarse_query(lat: float, lon: float, radius_nm: float,
-                 bbox: tuple[float, float, float, float]):
+def coarse_query(lat: float, lon: float, radius_nm: float):
     """Blur the area query so servers learn a grid cell, not where exactly you're looking.
 
     The center snaps to a 0.5° grid; the radius grows so the circle still covers the view and

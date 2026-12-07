@@ -1,6 +1,6 @@
 # Squawk — project status
 
-Last updated: **2026-12-05** (◎ centre-on-pin button, shown only with Overwatch off; before that icon direction without track + Overwatch follows a tapped aircraft, commit 52a053c; round-screen mode + standby re-centring, commit d29ad28; Raspberry Pi OS bullseye support, commit 27b1efe; release v0.6.1: Overwatch inner circles + triggers; before that v0.6.0: Overwatch mode and regional squawk meanings; before that v0.5.0, hover explanations in the details panel; the 3D work is stashed as `stash@{0}` "view-3d wip 2", restore with `git switch view-3d && git stash pop`). Before that: 2026-12-03, fifth session (details panel, altitude trail, photos; release v0.4.0). Version **0.6.1**, public remote
+Last updated: **2026-12-07** (review fixes: ⌖ keeps a tapped pick, round-screen Centred/overlay fixes, menu font, history cache, page crash reload, dead code removed; before that UI polish: one overlay style incl. Settings window, dark radar chrome, round key figures; Overwatch *Centred* option; before that ◎ centre-on-pin button, shown only with Overwatch off; before that icon direction without track + Overwatch follows a tapped aircraft, commit 52a053c; round-screen mode + standby re-centring, commit d29ad28; Raspberry Pi OS bullseye support, commit 27b1efe; release v0.6.1: Overwatch inner circles + triggers; before that v0.6.0: Overwatch mode and regional squawk meanings; before that v0.5.0, hover explanations in the details panel; the 3D work is stashed as `stash@{0}` "view-3d wip 2", restore with `git switch view-3d && git stash pop`). Before that: 2026-12-03, fifth session (details panel, altitude trail, photos; release v0.4.0). Version **0.6.1**, public remote
 https://github.com/NyxeI/squawk. Releases: **v0.1** (MVP + flight routes) and **v0.2.0**
 (privacy & hardening, merged from branch `hardening`), **v0.3.0** (radar view, Windows support), **v0.3.1** (`squawk://` exact-path rule, found by Windows CI),
 **v0.4.0** (more aircraft details, altitude-coloured trail, optional photos), **v0.5.0** (field explanations on hover, recent trace + smoothed trail), **v0.6.0** (Overwatch, squawk meanings per region), **v0.6.1** (Overwatch inner circles + triggers).
@@ -29,14 +29,94 @@ started. The user has run the app and said it "looks good already".
 | **Windows support** next to Linux: `install.ps1`, Start menu `.ico`, taskbar ID, no chmod on Windows, `SQUAWK_PROFILE_DIR`, Windows-path refusal in `squawk://`, `.gitattributes`, CI matrix Linux + Windows, README platform table | done 2026-12-03, released in v0.3.0, **not yet run on Windows** |
 | **Privacy & hardening** (branch `hardening`): blurred area queries, UA without URL, proxy (fail closed), no cookies/storage/permissions, `squawk://` page without file access, CSP, HTTPS-only/no redirects/20 MB cap, input caps, keyring secrets, remember-position toggle, SECURITY.md | done 2026-12-03, released in v0.2.0 |
 
+## Review fixes (2026-12-07, not committed yet)
+
+From a whole-repo review (user: "do that" = apply all findings). Each bug was reproduced
+first (offscreen script / screenshots), then fixed:
+- **⌖ dropped a tapped aircraft**: `centered` was in `setOverwatch()`'s reset key, so toggling it
+  cleared `ow.target`/`ow.manual`. Now Centred changes only the view; turning it off zooms back
+  to the target (`map.setView(viewCentre(...), ow.zoom)`).
+- **Round + Centred**: the watch circle's south part was under the details band. `fitPin()`
+  (also used by ◎ now; `pinZoom` merged into it) puts the circle above the band when an aircraft
+  is selected on a round screen (`viewCentre`, pad 0.4).
+- **Round overlays**: the 2–3 line Overwatch status covered the error notice. `#notice` /
+  `#toast` moved to `2vmin + 124 / 176 px`. A wrapping inner-circle list can still reach them.
+- **Round menu**: the "Source" submenu had lost the 18 px mono font (`setFont()` doesn't reach
+  pop-ups). `overlay_style()` sets the font as QSS now; combo box lists get it too.
+- **History cache** pruned to the 5 min TTL on every store (it kept every trace forever).
+- **Page process crash** (`renderProcessTerminated`, e.g. OOM on the Pi): the page is reloaded,
+  at the current view. Before, the window stayed blank while polling went on.
+- **Deselect with Overwatch on** (map tap, ×, Esc) re-picks at once; before, the status said
+  "Following your pick …" until the next poll (minutes with quota pacing). Found because the
+  `interaction` check for it only passed when a poll happened to land in time.
+- Dead code removed: the view `bbox` (page → bridge → `coarse_query`, never used), OpenSky
+  `clamp_bbox` (a no-op on coarse boxes: 0 changes in 200,000 random cases), `Settings.units` /
+  `theme`, `Quota.updated` / `window_s`, duplicate `HEX_RE` in the bridge, radar `ac-tip` CSS
+  (hidden anyway). `sendViewNoticeOnly()` merged into `zoomNotice()`. Round key figure "Alt"
+  shows "—" like the others when unknown.
+- Checks: pytest 104 (one `clamp_bbox` test removed). `interaction` 39 (+3: ⌖ keeps the tapped
+  pick, ⌖ off zooms back, killed page process reloads with aircraft; Linux only, not tried on
+  Windows), `round` 19 (+2: status/notice/toast don't overlap, Centred circle above the band;
+  later steps moved 1.5 s), `radar` 20, `security` 13: all pass. Not tried live, on the Pi or
+  on Windows.
+- Seen, not changed: spin boxes in the Settings window are taller (32 px) than line edits
+  (24 px); was so before these fixes.
+
+## UI polish (2026-12-07, not committed yet)
+
+- From a UI review (plan: user picked all four areas, then asked to include the Settings window):
+  - **Tokens** ink/rule/text/accent/alert, map vs radar, in `TOKENS` (`squawk/app.py`), mirroring
+    `web/style.css`. Keep both in sync.
+  - **Overlays** (`#notice`, `#toast`, `#ow-status`): the panel's flat ink + 1 px rule + JetBrains
+    Mono. Toast is neutral with an accent bar (it was red even for Overwatch info); red only for
+    `#notice.error`. Overwatch status is three lines (bold state, distance · altitude, inner
+    circles), built from text nodes.
+  - **Settings window and ☰ menu**: `overlay_style()` + `_qss()`, dark in both looks, radar
+    tokens in radar view. Colours must be QSS: with a stylesheet, Qt ignores parents' palettes.
+    Spin/combo chevrons are `squawk/icons/{up,down}.svg` (QSS takes no data: URLs). JetBrains
+    Mono WOFF2 loads via `QFontDatabase` here (FreeType with brotli); otherwise system monospace
+    (untested on Windows). Dialog widened to 720 px (mono is wider, checkbox text can't wrap).
+  - **Radar chrome**: toolbar and status bar dark in radar view (`chrome_qss`), clear checked
+    state for Radar view / Overwatch in both looks.
+  - **◎ / ⌖** are inline SVGs (dashed watch circle + pin; circle in a frame).
+  - **Round**: `#p-now` key figures (Alt / Speed / Track / Squawk) under the header, round only;
+    route city line hidden there.
+- Follow-up (user feedback, same day): **controls are grayscale in both looks.** No pink accent
+  in the UI (the Overwatch circle/pin and ow-in rings on the map keep theirs; errors stay red).
+  Radar UI is neutral too: green only on the scope (targets, data blocks, rings, watch circle).
+  Active states name both colours: toolbar checked = `#3a3d40` + white text + `#9aa1a8`
+  border (was unreadable on a dark desktop theme: white text on the pink tint); ⌖ on = white
+  on ink (map) / ink on white (radar). `TOKENS` is one tuple now; `dark_palette()` removed.
+  Checked with a dark app palette offscreen (KDE-dark stand-in).
+- Checks: interaction (toast not red, icons are SVG), round (key figures inside circle, values
+  set), radar (chrome dark on, light again off). pytest 105; interaction/round/radar/outage pass.
+  perf-radar unchanged (median 50 ms, p95 83 ms; its "no frame > 200 ms" check already failed
+  before, max 216–333 ms offscreen).
+- Not tried live, nor on Windows or the Pi.
+
+## Overwatch "Centred" option (2026-12-07, not committed yet)
+
+- User asked for an Overwatch variant that tracks/selects as before but keeps the watch circle
+  centred, without zooming to or following the aircraft. Setting `overwatch/centered`
+  (default off), checkbox in Settings → Overwatch (greys out *Tracking zoom*). JS: `fitPin()`
+  (the old standby framing) runs every step while centred; lock-on skips `setView`/`panTo`.
+- Then the user asked for a button too: ⌖ (`centredControl`, same one-button Leaflet bar as ◎,
+  now both made by `MapButton`), shown only while Overwatch is on (◎ only while off, so they
+  share the spot); highlighted when active. Click → `Bridge.setOverwatchCentered(bool)` →
+  `MainWindow._on_overwatch_centered` stores it and re-applies (no refetch: same area).
+- ui_checks `interaction` +3 (⌖ shown while on and not under `#ow-status`; click → centred, target selected, pin centred,
+  circle in view, setting stored; second click turns it off), `round` ⌖ inside the circle.
+  pytest 105 (roundtrip test extended). The check's target sits near the pin, so it doesn't
+  prove "not following" on its own. Not tried live.
+
 ## Centre-on-pin button (2026-12-05)
 
 - User asked for a button to centre the screen on the pin. `PinControl` (Leaflet control,
   topleft under the zoom buttons, so it inherits radar/round styling and sits at the left
   middle on a round screen): ◎, shown only while a pin exists, `setView(pin, pinZoom())` =
   the same framing as standby. User decision: shown only while Overwatch is off (first
-  greyed out while on, then the user asked to hide it completely). (`#ow-status` stays at 84 px: it only shows with Overwatch on,
-  when the button is hidden.)
+  greyed out while on, then the user asked to hide it completely). (`#ow-status` now sits at left 54 px, beside the ⌖ button that shows while Overwatch
+  is on (2026-12-07).)
 - ui_checks: `interaction` +2 (hidden while on; centres with the circle in view when off),
   `round` +2 (hidden without pin and with Overwatch on; inside the circle when off). pytest 105, both modes pass on Qt 6.12 and 6.7.
 
@@ -311,7 +391,7 @@ Released in v0.4.0.
 - Rate-limit pacing and an optional adsb.lol key were added. The spec's acceptance criterion
   "never exceed a source's rate limit" now needs them.
 - Flight history since takeoff is loaded from the APIs; the spec only asked for a session trail.
-- Units and theme settings are stored with defaults only. Their toggles are Phase 2.
+- Units and theme settings don't exist yet (unused placeholders removed 2026-12-07). Their toggles are Phase 2.
 - `tools/ui_checks.py`, `--mock-count`, `--mock-outage` and `--smoke-test` are additions for testing.
 - Icons shrink at zoom ≤ 7 so dense traffic stays readable.
 

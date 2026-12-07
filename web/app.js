@@ -77,7 +77,19 @@ const App = (() => {
     trailLayer = L.layerGroup().addTo(map);
     routeLayer = L.layerGroup().addTo(map);
     owLayer = L.layerGroup().addTo(map);
-    pinControl = new PinControl().addTo(map);
+    const svg = (body) => `<svg viewBox="0 0 20 20" fill="none" stroke="currentColor" stroke-width="1.6"
+                                aria-hidden="true">${body}</svg>`;
+    pinControl = new MapButton({cls: "pin-control", title: "Centre on the Overwatch pin",
+      // the watch circle (dashed, as on the map) around the pin
+      icon: svg('<circle cx="10" cy="10" r="7" stroke-dasharray="3 2.2"/><circle cx="10" cy="10" r="2.4" fill="currentColor" stroke="none"/>'),
+      click: () => { if (ow.pin && !ow.on) fitPin(); }}).addTo(map);
+    centredControl = new MapButton({cls: "pin-control-on centred-control",
+      // the watch circle held in a frame
+      icon: svg('<path d="M2 6V2h4M14 2h4v4M18 14v4h-4M6 18H2v-4"/><circle cx="10" cy="10" r="3.4" stroke-dasharray="2.4 1.6"/>'),
+      title: "Overwatch: keep the watch circle centred (don't zoom to or follow the aircraft)",
+      click: () => {  // Python stores it and sends it back via setOverwatch
+        if (bridge) bridge.setOverwatchCentered(!ow.centered); else setOverwatch({centered: !ow.centered});
+      }}).addTo(map);
     map.on("contextmenu", (ev) => {  // Python validates, stores and sends it back via setOverwatch
       if (bridge) bridge.placeOverwatch(JSON.stringify({lat: ev.latlng.lat, lng: ev.latlng.lng}));
     });
@@ -96,7 +108,7 @@ const App = (() => {
     document.addEventListener("keydown", (e) => { if (e.key === "Escape") deselect(); });
     $("panel-close").addEventListener("click", () => deselect());
     $("round-menu").addEventListener("click", () => { if (bridge) bridge.showMenu(); });
-    map.on("resize", () => { if (ow.standby) overwatchStep(); });  // e.g. toolbar hidden: refit
+    map.on("resize", () => { if (ow.standby || ow.centered) overwatchStep(); });  // e.g. toolbar hidden: refit
     initTips();
     $("panel-toggle").addEventListener("click", () => {
       const p = $("panel");
@@ -108,18 +120,22 @@ const App = (() => {
     sendView();
   }
 
+  const viewRadiusNm = () => { const b = map.getBounds(); return map.distance(b.getSouthWest(), b.getNorthEast()) / 2 / NM; };
+
   function sendView() {
-    const b = map.getBounds(), c = map.getCenter();
-    const radius = map.distance(b.getSouthWest(), b.getNorthEast()) / 2 / NM;
-    const capped = radius > MAX_RADIUS_NM;
-    const clampLon = (x) => Math.max(-180, Math.min(180, x));
+    const c = map.getCenter();
     const lon = ((c.lng + 540) % 360) - 180;  // wrap after worldCopyJump
-    const v = {lat: c.lat, lon, zoom: map.getZoom(), radius_nm: Math.min(radius, MAX_RADIUS_NM), capped,
-               bbox: [b.getSouth(), clampLon(b.getWest()), b.getNorth(), clampLon(b.getEast())]};
-    const n = $("notice");
+    const v = {lat: c.lat, lon, zoom: map.getZoom(), radius_nm: Math.min(viewRadiusNm(), MAX_RADIUS_NM),
+               capped: zoomNotice()};
+    if (bridge) bridge.onViewChanged(JSON.stringify(v));
+  }
+
+  // "Zoomed out" while the view is larger than what gets fetched; returns whether it is.
+  function zoomNotice() {
+    const n = $("notice"), capped = viewRadiusNm() > MAX_RADIUS_NM;
     if (capped) { n.textContent = "Zoomed out — showing 250 nm around center"; n.hidden = false; n.classList.remove("error"); }
     else if (!n.classList.contains("error")) n.hidden = true;
-    if (bridge) bridge.onViewChanged(JSON.stringify(v));
+    return capped;
   }
 
   // ------------------------------------------------------------ data updates
@@ -290,6 +306,7 @@ const App = (() => {
     $("tip").hidden = true;  // touch screens never send the mouseleave that hides it
     showPhoto(null);
     if (bridge && !silent) bridge.select("");
+    if (!silent && ow.on) overwatchStep();  // pick again now, not at the next poll
   }
 
   // ------------------------------------------------------------ trail + flight history
@@ -694,6 +711,15 @@ const App = (() => {
       ["Flight path", historyText(e)],
       ["Source", d.source],
     ].filter((r) => r[1] != null);
+    $("p-now").replaceChildren(...[  // round screen only (CSS)
+      ["Alt", d.alt_ft == null && !d.on_ground ? dash : owAlt(d)], ["Speed", d.gs_kt == null ? dash : `${fmt(d.gs_kt)} kt`],
+      ["Track", d.track_deg == null ? dash : `${fmt(d.track_deg)}°`], ["Squawk", d.squawk || dash],
+    ].map(([k, v]) => {
+      const c = document.createElement("div");
+      c.textContent = v;
+      c.dataset.k = k;  // label via CSS ::before
+      return c;
+    }));
     $("p-fields").tBodies[0].innerHTML = rows
       .filter((r, i) => r[0] !== SECTION || (rows[i + 1] && rows[i + 1][0] !== SECTION))
       .map(([k, v, tip = HELP[k]]) => k === SECTION ? `<tr class="sec"><th colspan="2">${esc(v)}</th></tr>`
@@ -724,7 +750,7 @@ const App = (() => {
   // Best = inside a priority inner circle (smallest first), then a trigger match, then any;
   // closest within the same tier. The target stays unless something of a better tier shows
   // up (no flip-flopping); empty circle = standby view. Inner circles list what's inside.
-  // cfg from Python: {on, pin: [lat, lon] | null, radius_nm, zoom,
+  // cfg from Python: {on, pin: [lat, lon] | null, radius_nm, zoom, centered,
   //                   circles: [{name, radius_m, priority}], triggers: ["military", ...]}
   let ow = {on: false, pin: null, radius_nm: 25, zoom: 11, circles: [], triggers: [],
             target: null, standby: false, manual: null};
@@ -735,40 +761,56 @@ const App = (() => {
   const OW_TRIGGER_TEXT = {military: "military", fastjet: "fast jet", supersonic: "supersonic",
                            emergency: "emergency"};
 
-  // ◎ under the zoom buttons: back to the pin, whole watch circle in view. Shown only while a pin
-  // exists and Overwatch is off (when on, Overwatch decides where the map goes).
-  let pinControl = null;
-  const PinControl = L.Control.extend({
+  // One-button bar under the zoom buttons. ◎ (pin-control): back to the pin, whole watch circle
+  // in view; shown only while Overwatch is off (when on, Overwatch decides where the map goes).
+  // ⌖ (centred-control): toggles Overwatch's Centred mode; shown only while Overwatch is on.
+  let pinControl = null, centredControl = null;
+  const MapButton = L.Control.extend({
     options: {position: "topleft"},
     onAdd() {
-      const bar = L.DomUtil.create("div", "leaflet-bar leaflet-control pin-control");
+      const o = this.options;
+      const bar = L.DomUtil.create("div", `leaflet-bar leaflet-control ${o.cls}`);
       const a = L.DomUtil.create("a", "", bar);
       a.href = "#";
-      a.title = "Centre on the Overwatch pin";
+      a.title = o.title;
       a.setAttribute("role", "button");
       a.setAttribute("aria-label", a.title);
-      a.textContent = "◎";
+      a.innerHTML = o.icon;  // static markup from this file, never data
       L.DomEvent.disableClickPropagation(bar);
-      L.DomEvent.on(a, "click", (ev) => {
-        L.DomEvent.preventDefault(ev);
-        if (ow.pin && !ow.on) map.setView(ow.pin, pinZoom());
-      });
+      L.DomEvent.on(a, "click", (ev) => { L.DomEvent.preventDefault(ev); o.click(); });
       bar.hidden = true;
       return bar;
     },
   });
-  const pinZoom = () => map.getBoundsZoom(L.latLng(ow.pin).toBounds(2 * ow.radius_nm * NM).pad(0.25));
+  // Watch circle centred and fitted (standby, Centred, ◎), also after the map was dragged. On a
+  // round screen with the details band open, in the part above the band (like viewCentre).
+  function fitPin() {
+    const band = disp.round && !!selected;
+    const z = map.getBoundsZoom(L.latLng(ow.pin).toBounds(2 * ow.radius_nm * NM).pad(band ? 0.4 : 0.25));
+    const c = band ? viewCentre(ow.pin, z) : L.latLng(ow.pin);
+    if (map.getZoom() !== z || map.latLngToContainerPoint(c).distanceTo(map.getSize().divideBy(2)) > 2) map.setView(c, z);
+  }
 
   function setOverwatch(cfg) {
+    // Centred is left out: it changes only the view, so the target and a tapped pick stay
     const key = (o) => JSON.stringify([o.pin, o.radius_nm, o.on, o.circles, o.triggers]);
-    const before = key(ow);
+    const before = key(ow), wasCentred = !!ow.centered;
     Object.assign(ow, cfg);
     if (key(ow) !== before) {  // start over; drop the selection only if Overwatch made it
-      if (ow.target && ow.target === selected) deselect();
+      const ours = ow.target && ow.target === selected;
       ow.target = null; ow.standby = false; ow.manual = null;
+      if (ours) deselect();  // after the reset: deselect() picks again with the new settings
     }
+    const t = wasCentred && !ow.centered && ow.on && ow.target && store.get(ow.target);
+    if (t) map.setView(viewCentre([t.d.lat, t.d.lon], ow.zoom), ow.zoom);  // Centred off: back to tracking
     owLayer.clearLayers();
     if (pinControl) pinControl.getContainer().hidden = !ow.pin || ow.on;
+    if (centredControl) {
+      const c = centredControl.getContainer();
+      c.hidden = !ow.pin || !ow.on;
+      c.classList.toggle("active", !!ow.centered);
+      c.firstChild.setAttribute("aria-pressed", String(!!ow.centered));
+    }
     if (ow.pin) {
       const style = isRadar() ? {color: "#6eff96"} : {color: "#d0306a"};
       const opacity = ow.on ? 0.9 : 0.4;
@@ -823,29 +865,32 @@ const App = (() => {
     // An aircraft the user tapped wins, inside the circle or not, until it drops out of the data.
     const mine = ow.manual && store.get(ow.manual);
     if (mine && dist(mine) !== Infinity) { best = mine; bestWhy = null; } else ow.manual = null;
-    const extra = ow.circles.map((c, i) => inner[i].length ?
-      ` · ${c.name}: ` + inner[i].sort((a, b) => a[0] - b[0]).map(([, e]) => `${label(e.d)} ${owAlt(e.d)}`).join(", ")
-      : "").join("");
+    const extra = ow.circles.map((c, i) => inner[i].length &&
+      `${c.name}: ` + inner[i].sort((a, b) => a[0] - b[0]).map(([, e]) => `${label(e.d)} ${owAlt(e.d)}`).join(", "))
+      .filter(Boolean);
+    const lines = (head, ...rest) => {  // bold state line, then details; text nodes only
+      const b = document.createElement("b");
+      b.textContent = head;
+      st.replaceChildren(b, ["", ...rest, ...extra].join("\n"));
+    };
     if (best) {
       const pos = [best.d.lat, best.d.lon];
       if (best.d.hex !== ow.target) {  // lock on
         ow.target = best.d.hex;
         ow.standby = false;
-        map.setView(viewCentre(pos, ow.zoom), ow.zoom);
+        if (!ow.centered) map.setView(viewCentre(pos, ow.zoom), ow.zoom);
         select(best.d.hex, true);
         if (bestWhy) toast(`Overwatch: ${label(best.d)} ${bestWhy}`);
-      } else map.panTo(viewCentre(pos));
-      st.textContent = `Overwatch · ${best === mine ? "following your pick" : "tracking"} ${label(best.d)} · ` +
-                       `${fmt(dist(best) / NM, 1)} nm from pin${extra}`;
+      } else if (!ow.centered) map.panTo(viewCentre(pos));
+      if (ow.centered) fitPin();
+      lines(`${best === mine ? "Following your pick" : "Tracking"} ${label(best.d)}`,
+            `${fmt(dist(best) / NM, 1)} nm from pin · ${owAlt(best.d)}`);
     } else {
       if (ow.target && ow.target === selected) deselect();
       ow.target = null;
       ow.standby = true;
-      // Standby: keep the watch circle centred and fitted, also after the map was dragged.
-      const z = pinZoom();
-      const off = map.latLngToContainerPoint(pin).distanceTo(map.getSize().divideBy(2));
-      if (map.getZoom() !== z || off > 2) map.setView(pin, z);
-      st.textContent = `Overwatch · standby · ${ow.radius_nm} nm${extra}`;
+      fitPin();  // standby
+      lines(`Standby, watching ${ow.radius_nm} nm`);
     }
     st.hidden = false;
   }
@@ -860,15 +905,7 @@ const App = (() => {
     } else if (n.classList.contains("error")) {
       n.classList.remove("error");
       n.hidden = true;
-      if (map) sendViewNoticeOnly();
-    }
-  }
-
-  function sendViewNoticeOnly() {
-    const b = map.getBounds();
-    if (map.distance(b.getSouthWest(), b.getNorthEast()) / 2 / NM > MAX_RADIUS_NM) {
-      $("notice").textContent = "Zoomed out — showing 250 nm around center";
-      $("notice").hidden = false;
+      if (map) zoomNotice();
     }
   }
 
