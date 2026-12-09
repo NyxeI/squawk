@@ -775,8 +775,8 @@ const App = (() => {
   const OW_TRIGGER_TEXT = {military: "military", fastjet: "fast jet", supersonic: "supersonic",
                            emergency: "emergency"};
 
-  // One-button bar under the zoom buttons. ◎ (pin-control): back to the pin, whole watch circle
-  // in view; shown only while Overwatch is off (when on, Overwatch decides where the map goes).
+  // One-button bar under the zoom buttons. ◎ (pin-control): back to the pin, zoom unchanged;
+  // shown only while Overwatch is off (when on, Overwatch decides where the map goes).
   // ⌖ (centred-control): toggles Overwatch's Centred mode; shown only while Overwatch is on.
   let pinControl = null, centredControl = null;
   const MapButton = L.Control.extend({
@@ -796,13 +796,11 @@ const App = (() => {
       return bar;
     },
   });
-  // Watch circle centred and fitted (standby, Centred, ◎), also after the map was dragged. On a
+  // Pin centred at the current zoom (standby, Centred, ◎), also after the map was dragged. On a
   // round screen with the details band open, in the part above the band (like viewCentre).
   function fitPin() {
-    const band = disp.round && !!selected;
-    const z = owZoomTo(map.getBoundsZoom(L.latLng(ow.pin).toBounds(2 * ow.radius_nm * NM).pad(band ? 0.4 : 0.25)));
-    const c = band ? viewCentre(ow.pin, z) : L.latLng(ow.pin);
-    if (map.getZoom() !== z || map.latLngToContainerPoint(c).distanceTo(map.getSize().divideBy(2)) > 2) map.setView(c, z);
+    const c = disp.round && selected ? viewCentre(ow.pin) : L.latLng(ow.pin);
+    if (map.latLngToContainerPoint(c).distanceTo(map.getSize().divideBy(2)) > 2) map.panTo(c);
   }
 
   function setOverwatch(cfg) {

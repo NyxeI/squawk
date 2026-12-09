@@ -305,8 +305,7 @@ if mode == "interaction":
                   return {target: d.ow.target, sel: App.stats().selected, zoom: m.getZoom(), off,
                           standby: d.ow.standby, status: st.hidden ? null : st.textContent,
                           layers: d.owLayer.getLayers().length,
-                          circleInView: d.owLayer.getLayers().length > 0 &&
-                            m.getBounds().contains(d.owLayer.getLayers()[0].getBounds())};"""
+                          pinOff: d.ow.pin ? m.latLngToContainerPoint(d.ow.pin).distanceTo(m.getSize().divideBy(2)) : null};"""
     at(37, lambda: js(OW_STATE, lambda s: (
         check("overwatch locks on: selected, tracking zoom, centred",
               s["target"] and s["sel"] == s["target"] and s["zoom"] == 11 and s["off"] < 20
@@ -333,8 +332,9 @@ if mode == "interaction":
     at(42, lambda: js(TAP_OTHER, lambda h: ow_template.update(tapped2=h)))
     at(42.6, lambda: js("document.querySelector('.centred-control a').click(); return 1", lambda _: None))
     at(43.2, lambda: js(OW_STATE, lambda s: check(
-        "⌖ on keeps the tapped aircraft followed and selected, whole circle in view",
-        s["target"] == ow_template.get("tapped2") and s["sel"] == s["target"] and s["circleInView"]
+        "⌖ on keeps the tapped aircraft followed and selected, pin centred, zoom kept",
+        s["target"] == ow_template.get("tapped2") and s["sel"] == s["target"] and s["pinOff"] < 3
+        and s["zoom"] == 11
         and "following your pick" in (s["status"] or "").lower() and w.settings.overwatch_centered, s)))
     at(43.3, lambda: js("document.querySelector('.centred-control a').click(); return 1", lambda _: None))
     at(43.9, lambda: js(OW_STATE, lambda s: check(
@@ -346,7 +346,7 @@ if mode == "interaction":
     at(44.5, lambda: w._on_overwatch_pinned(0.0, -30.0))  # mid-Atlantic, no mock traffic
     at(46, lambda: js(OW_STATE, lambda s: (
         check("empty circle -> standby view, nothing selected",
-              s["target"] is None and s["sel"] is None and s["standby"] and s["circleInView"]
+              s["target"] is None and s["sel"] is None and s["standby"] and s["pinOff"] < 3
               and "standby" in (s["status"] or "").lower(), s), shot("4b-overwatch-standby"))))
     # ◎ is hidden while Overwatch is on
     at(46.2, lambda: js("const c = document.querySelector('.pin-control'); return c.hidden || !c.offsetWidth",
@@ -363,16 +363,15 @@ if mode == "interaction":
                          lambda s: check("standby: the user's zoom stays, the map still recentres on the pin",
                                          s["standby"] and s["zoom"] == ow_template.get("myzoom") and s["off"] < 3, s)))
     at(48, lambda: w.ow_action.setChecked(False))
-    # ◎ button: back to the pin (still mid-Atlantic) after looking elsewhere; zoom 12 is too close
-    # for the circle, so this also checks that Overwatch off dropped the user's zoom from 47.6
+    # ◎ button: back to the pin (still mid-Atlantic) after looking elsewhere, keeping zoom 12
     at(49.1, lambda: js("App._debug().map.setView([50, 8], 12, {animate: false}); return 1", lambda _: None))
     at(49.3, lambda: js("document.querySelector('.pin-control a').click(); return 1", lambda _: None))
     at(49.45, lambda: js("""const d = App._debug(), m = d.map, c = document.querySelector('.pin-control');
                             return {shown: !c.hidden && c.offsetWidth > 0,
                                     off: m.latLngToContainerPoint(d.ow.pin).distanceTo(m.getSize().divideBy(2)),
-                                    circleInView: m.getBounds().contains(d.owLayer.getLayers()[0].getBounds())};""",
-                         lambda s: check("◎ button centres the map on the pin, watch circle in view",
-                                         s["shown"] and s["off"] < 3 and s["circleInView"], s)))
+                                    zoom: m.getZoom()};""",
+                         lambda s: check("◎ button centres the map on the pin, zoom kept",
+                                         s["shown"] and s["off"] < 3 and s["zoom"] == 12, s)))
     at(49, lambda: js(OW_STATE, lambda s: check("overwatch off: status hidden",
                                                 s["status"] is None and s["target"] is None, s)))
 
@@ -426,11 +425,10 @@ if mode == "interaction":
     at(54.8, lambda: js("""const d = App._debug(), m = d.map,
                                   a = getComputedStyle(document.querySelector('.centred-control a'));
                             return {target: d.ow.target, sel: App.stats().selected, fg: a.color, bg: a.backgroundColor,
-                                    off: m.latLngToContainerPoint(d.ow.pin).distanceTo(m.getSize().divideBy(2)),
-                                    circleInView: m.getBounds().contains(d.owLayer.getLayers()[0].getBounds())};""",
-                         lambda s: (check("⌖ click -> centred overwatch: tracks + selects, circle centred, stored",
+                                    off: m.latLngToContainerPoint(d.ow.pin).distanceTo(m.getSize().divideBy(2))};""",
+                         lambda s: (check("⌖ click -> centred overwatch: tracks + selects, pin centred, stored",
                                           s["target"] and s["sel"] == s["target"] and s["off"] < 3
-                                          and s["circleInView"] and w.settings.overwatch_centered, s),
+                                          and w.settings.overwatch_centered, s),
                                     check("⌖ on: white on ink, readable",
                                           s["fg"] == "rgb(255, 255, 255)" and s["bg"] == "rgb(11, 12, 13)", s))))
     at(54.9, lambda: js("document.querySelector('.centred-control a').click(); return 1",
@@ -568,14 +566,13 @@ elif mode == "round":
                         lambda b: check("round: status, error notice and toast don't overlap",
                                         b["ow"][1] <= b["notice"][0] and b["notice"][1] <= b["toast"][0], b)))
     at(13.5, lambda: w._on_overwatch_centered(True))
-    at(14.2, lambda: js("""const d = App._debug(), m = d.map, c = d.owLayer.getLayers()[0].getBounds(),
+    at(14.2, lambda: js("""const d = App._debug(), m = d.map,
                               band = document.getElementById('band').getBoundingClientRect();
                            return {sel: App.stats().selected, target: d.ow.target, bandTop: band.top,
-                                   top: m.latLngToContainerPoint(c.getNorthWest()).y,
-                                   bottom: m.latLngToContainerPoint(c.getSouthEast()).y};""",
-                        lambda s: (check("round + Centred: whole watch circle above the details band",
+                                   pinY: m.latLngToContainerPoint(d.ow.pin).y};""",
+                        lambda s: (check("round + Centred: pin above the details band",
                                          s["target"] and s["sel"] == s["target"] and s["bandTop"] > 0
-                                         and s["top"] >= 0 and s["bottom"] <= s["bandTop"], s),
+                                         and 0 < s["pinY"] < s["bandTop"], s),
                                    shot("r4b-centred"))))
     at(14.3, lambda: w._on_overwatch_centered(False))
     at(15, lambda: w._on_overwatch_pinned(0.0, -30.0))  # mid-Atlantic, no mock traffic

@@ -107,19 +107,19 @@ radar view, and right-click a spot to place the Overwatch pin (`Ctrl+O` turns it
 - **Overwatch** (`Ctrl+O` or the toolbar button) watches a spot for you, e.g. your home:
   1. Right-click the map where you want the pin. Squawk watches the circle around it
      (the *watch circle*, radius in Settings, default 25 nm).
-  2. While the circle is empty you see a standby view of the whole area, kept centred on the
-     watch circle (if you drag the map away, it moves back at the next update). When an aircraft
+  2. While the circle is empty the map stays centred on the pin at your current zoom
+     (if you drag the map away, it moves back at the next update). When an aircraft
      enters, Squawk zooms in on it, keeps it centred and opens its details. It stays on that
      aircraft until it leaves the circle, then picks the next one or goes back to standby.
      Click (or tap) another aircraft to follow that one instead, even outside the circle;
      click the empty map to let Overwatch choose again.
      With **Centred** on (the ⌖ button under the zoom buttons while Overwatch runs, or the
-     checkbox in Settings), the map stays on the whole watch circle instead: the aircraft is
+     checkbox in Settings), the map stays centred on the pin instead: the aircraft is
      still picked and its details open, but Squawk doesn't zoom in or follow it.
      Once you zoom yourself, Overwatch keeps your zoom in every mode and only moves the map;
      toggling ⌖, switching Overwatch off and on or changing *Tracking zoom* lets it pick the zoom again.
   3. To look around freely, switch Overwatch off; the pin stays for next time. The ◎ button
-     under the zoom buttons brings the map back to the pin with the whole watch circle in view
+     under the zoom buttons centres the map on the pin without changing the zoom
      (shown only while Overwatch is off; when it is on, Overwatch decides where the map goes).
 
   In **Settings → Overwatch** you can tune what it picks:

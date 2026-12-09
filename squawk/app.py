@@ -360,7 +360,7 @@ class SettingsDialog(QDialog):
         self.ow_zoom.setEnabled(not settings.overwatch_centered)
         self.ow_centered.toggled.connect(lambda on: self.ow_zoom.setEnabled(not on))
         form.addRow("View", with_note(
-            self.ow_centered, "Keep the whole watch circle in view: no zoom, no following."))
+            self.ow_centered, "Keep the pin centred: no zoom, no following."))
         self.ow_history = QCheckBox("Load", checked=settings.overwatch_history)
         form.addRow("Flight history", with_note(
             self.ow_history, "For the tracked aircraft; 2 adsb.lol requests per new aircraft."))
