@@ -73,7 +73,9 @@ Dependencies on this machine come from Arch packages: `pyside6`, `qt6-webengine`
   `tools/make_coast.py` from Natural Earth). Range rings centre on the nearest area control
   centre from `web/data/acc.js` (hand-made, town-level positions; 4th field = ICAO prefix,
   which also picks the squawk table). Display settings live
-  under `display/*`.
+  under `display/*`. `display/details` = `bar`/`float` turns the details panel into a bottom
+  bar (`body.bar`, `body.bar-float`; a CSS grid laid out like a flight strip; the round screen
+  ignores it). `#p-fields` has one `<tbody>` per section, so the bar can set them side by side.
 - Overwatch: `overwatchStep()` / `setOverwatch()` in `web/app.js` (target choice, lock-on,
   standby), pin via right-click → `Bridge.placeOverwatch` → `overwatch/*` settings →
   `App.setOverwatch`. While on, `area_query()` in `app.py` fetches the blurred pin circle,
@@ -125,6 +127,11 @@ Dependencies on this machine come from Arch packages: `pyside6`, `qt6-webengine`
   (control + note), QFormLayout makes the label 7/4 of its height and centres the text, so cap
   labels at one control height and make checkboxes that tall; read styled sizes
   (`sizeHint()`) only after `overlay_style()`.
+- Combo box pop-ups: desktop styles (Kvantum on the user's Hyprland, also Breeze) draw them
+  menu-like in their own colours, translucent and blurred, ignoring `QComboBox
+  QAbstractItemView` colours. `_qss()` forces a plain list (`combobox-popup: 0`) and paints
+  `QComboBoxPrivateContainer` and `::item:selected` itself. Check under Kvantum offscreen with
+  `QT_STYLE_OVERRIDE=kvantum` (no translucency offscreen, but the colours show).
 - Qt `setFont()` doesn't reach pop-ups (submenus, combo box lists); set fonts as QSS
   (`overlay_style()`).
 - Qt widgets: once a widget has a stylesheet, palettes set on its parents are ignored. The

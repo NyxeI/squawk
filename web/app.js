@@ -26,6 +26,7 @@ const App = (() => {
   // [lat, lon, alt_ft|null, on_ground], like the history points
   const store = new Map();
   const isRadar = () => disp.style === "radar";
+  const isBar = () => document.body.classList.contains("bar");  // details as a bottom bar (setStyle)
 
   // ------------------------------------------------------------ helpers
   const $ = (id) => document.getElementById(id);
@@ -110,8 +111,8 @@ const App = (() => {
     Scope.init();
     map.on("zoomend", () => { if (isRadar()) for (const e of store.values()) render(e); });
     map.on("click", () => deselect());
-    document.addEventListener("keydown", (e) => { if (e.key === "Escape") deselect(); });
-    $("panel-close").addEventListener("click", () => deselect());
+    document.addEventListener("keydown", (e) => { if (e.key === "Escape") closeDetails(); });
+    $("panel-close").addEventListener("click", () => closeDetails());
     $("round-menu").addEventListener("click", () => { if (bridge) bridge.showMenu(); });
     map.on("resize", () => { if (ow.standby || ow.centered) overwatchStep(); });  // e.g. toolbar hidden: refit
     initTips();
@@ -293,14 +294,25 @@ const App = (() => {
     drawTrail();
     drawRoute();
     $("panel").hidden = false;
-    $("panel").scrollTop = 0;  // a new aircraft starts at the top of its table
+    $("panel").scrollTop = $("p-fields").scrollTop = 0;  // a new aircraft starts at the top (bottom bar: the fields scroll)
     $("alt-legend").hidden = isRadar();
     showPhoto(e);
     showDetails();
     if (disp.round && !byOverwatch) map.panTo(viewCentre([e.d.lat, e.d.lon]));
+    else if (isBar() && !byOverwatch)  // clicked near the bottom: don't leave it under the bar
+      map.panInside([e.d.lat, e.d.lon], {paddingBottomRight: [0, map.getSize().y - $("panel").offsetTop + 20]});
     if (bridge && byOverwatch) bridge.overwatchSelect(hex);
     else if (bridge) bridge.select(hex);
     if (!byOverwatch && ow.on && ow.pin) { ow.manual = hex; overwatchStep(); }  // follow the tap
+  }
+
+  // × and Esc. With Overwatch tracking the selected aircraft, deselect() would make it pick again
+  // (the same one, so the details never closed): here it keeps tracking, without the details, until
+  // it locks on to another aircraft or the user taps one. A tap on the map still means "pick again".
+  function closeDetails() {
+    if (!(ow.on && selected && selected === ow.target)) return deselect();
+    deselect(true);
+    if (bridge) bridge.select("");
   }
 
   function deselect(silent) {
@@ -731,10 +743,11 @@ const App = (() => {
       c.dataset.k = k;  // label via CSS ::before
       return c;
     }));
-    $("p-fields").tBodies[0].innerHTML = rows
+    // one <tbody> per section: the bottom bar sets them side by side (style.css)
+    $("p-fields").innerHTML = rows
       .filter((r, i) => r[0] !== SECTION || (rows[i + 1] && rows[i + 1][0] !== SECTION))
-      .map(([k, v, tip = HELP[k]]) => k === SECTION ? `<tr class="sec"><th colspan="2">${esc(v)}</th></tr>`
-        : `<tr${tip ? ` data-tip="${esc(tip)}"` : ""}><th>${esc(k)}</th><td>${esc(v)}</td></tr>`).join("");
+      .map(([k, v, tip = HELP[k]], i) => k === SECTION ? `${i ? "</tbody>" : ""}<tbody><tr class="sec"><th colspan="2">${esc(v)}</th></tr>`
+        : `<tr${tip ? ` data-tip="${esc(tip)}"` : ""}><th>${esc(k)}</th><td>${esc(v)}</td></tr>`).join("") + "</tbody>";
   }
 
   // One persistent tooltip: showDetails() rebuilds the table every second, which would kill a native title tooltip.
@@ -745,7 +758,14 @@ const App = (() => {
       if (!t) { tip.hidden = true; return; }
       tip.textContent = t.dataset.tip;
       tip.hidden = false;
+      tip.style.left = "";  // set only for the bottom bar
       const r = t.getBoundingClientRect(), p = panel.getBoundingClientRect();
+      if (isBar()) {  // above the bar, at the hovered row (left of the panel is off-screen)
+        tip.style.right = "auto";
+        tip.style.left = `${Math.max(4, Math.min(r.left, window.innerWidth - tip.offsetWidth - 4))}px`;
+        tip.style.top = `${Math.max(4, p.top - tip.offsetHeight - 6)}px`;
+        return;
+      }
       if (disp.round) {  // above the panel (CSS centres it): left of it is outside the circle
         tip.style.top = `${Math.max(4, p.top - tip.offsetHeight - 6)}px`;
         return;
@@ -948,6 +968,9 @@ const App = (() => {
     cl.toggle("bg-black", black);
     cl.toggle("bg-dark", radar && !black);
     cl.toggle("round", !!disp.round);
+    // Settings → Display → Details panel: a bottom bar instead of the side panel (round has its band)
+    cl.toggle("bar", !disp.round && (disp.details === "bar" || disp.details === "float"));
+    cl.toggle("bar-float", !disp.round && disp.details === "float");
     // Settings → Display → Animations; the system's "reduce motion" too, where the page can see it
     cl.toggle("motion", disp.motion !== false && !matchMedia("(prefers-reduced-motion: reduce)").matches);
     if (!map) return;

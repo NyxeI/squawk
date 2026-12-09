@@ -1,9 +1,9 @@
 # Squawk — project status
 
-Last updated: **2026-12-09** (pin centring keeps the zoom; before that the zoomed-out world sample from OpenSky; before that release v0.7.3: a changed Tracking zoom ends the user's zoom; before that release v0.7.2: Overwatch keeps the user's zoom, subtle animations, route lookup for aircraft missing from the last poll, README intro + screenshots; before that release v0.7.1: Settings window rebuilt as tabs; before that release v0.7.0: round screen, Pi support, Overwatch Centred + ◎ ⌖ buttons, grayscale controls; its last parts were the review fixes: ⌖ keeps a tapped pick, round-screen Centred/overlay fixes, menu font, history cache, page crash reload, dead code removed; before that UI polish: one overlay style incl. Settings window, dark radar chrome, round key figures; Overwatch *Centred* option; before that ◎ centre-on-pin button, shown only with Overwatch off; before that icon direction without track + Overwatch follows a tapped aircraft, commit 52a053c; round-screen mode + standby re-centring, commit d29ad28; Raspberry Pi OS bullseye support, commit 27b1efe; release v0.6.1: Overwatch inner circles + triggers; before that v0.6.0: Overwatch mode and regional squawk meanings; before that v0.5.0, hover explanations in the details panel; the 3D work is stashed as `stash@{0}` "view-3d wip 2", restore with `git switch view-3d && git stash pop`). Before that: 2026-12-03, fifth session (details panel, altitude trail, photos; release v0.4.0). Version **0.7.3**, public remote
+Last updated: **2026-12-09** (release v0.8.0: details as a bottom bar laid out like a flight strip, zoomed-out world sample from OpenSky, pin centring keeps the zoom, opaque Settings dropdowns, × closes the details with Overwatch on; before that release v0.7.3: a changed Tracking zoom ends the user's zoom; before that release v0.7.2: Overwatch keeps the user's zoom, subtle animations, route lookup for aircraft missing from the last poll, README intro + screenshots; before that release v0.7.1: Settings window rebuilt as tabs; before that release v0.7.0: round screen, Pi support, Overwatch Centred + ◎ ⌖ buttons, grayscale controls; its last parts were the review fixes: ⌖ keeps a tapped pick, round-screen Centred/overlay fixes, menu font, history cache, page crash reload, dead code removed; before that UI polish: one overlay style incl. Settings window, dark radar chrome, round key figures; Overwatch *Centred* option; before that ◎ centre-on-pin button, shown only with Overwatch off; before that icon direction without track + Overwatch follows a tapped aircraft, commit 52a053c; round-screen mode + standby re-centring, commit d29ad28; Raspberry Pi OS bullseye support, commit 27b1efe; release v0.6.1: Overwatch inner circles + triggers; before that v0.6.0: Overwatch mode and regional squawk meanings; before that v0.5.0, hover explanations in the details panel; the 3D work is stashed as `stash@{0}` "view-3d wip 2", restore with `git switch view-3d && git stash pop`). Before that: 2026-12-03, fifth session (details panel, altitude trail, photos; release v0.4.0). Version **0.8.0**, public remote
 https://github.com/NyxeI/squawk. Releases: **v0.1** (MVP + flight routes) and **v0.2.0**
 (privacy & hardening, merged from branch `hardening`), **v0.3.0** (radar view, Windows support), **v0.3.1** (`squawk://` exact-path rule, found by Windows CI),
-**v0.4.0** (more aircraft details, altitude-coloured trail, optional photos), **v0.5.0** (field explanations on hover, recent trace + smoothed trail), **v0.6.0** (Overwatch, squawk meanings per region), **v0.6.1** (Overwatch inner circles + triggers), **v0.7.0** (round screen, Raspberry Pi OS bullseye, Overwatch Centred and ◎ ⌖ buttons, grayscale controls, review fixes), **v0.7.1** (Settings window in tabs), **v0.7.2** (Overwatch keeps the user's zoom, subtle animations, route lookup fix), **v0.7.3** (a changed Tracking zoom ends the user's zoom).
+**v0.4.0** (more aircraft details, altitude-coloured trail, optional photos), **v0.5.0** (field explanations on hover, recent trace + smoothed trail), **v0.6.0** (Overwatch, squawk meanings per region), **v0.6.1** (Overwatch inner circles + triggers), **v0.7.0** (round screen, Raspberry Pi OS bullseye, Overwatch Centred and ◎ ⌖ buttons, grayscale controls, review fixes), **v0.7.1** (Settings window in tabs), **v0.7.2** (Overwatch keeps the user's zoom, subtle animations, route lookup fix), **v0.7.3** (a changed Tracking zoom ends the user's zoom), **v0.8.0** (details as a bottom bar / flight strip, zoomed-out world sample, pin centring keeps the zoom, opaque dropdowns, × with Overwatch).
 
 ## Where things stand
 
@@ -15,8 +15,9 @@ started. The user has run the app and said it "looks good already".
 | Map, rotated icons by category, continuous altitude colors, emergency pulse | done |
 | Sources: adsb.fi (default), adsb.lol, airplanes.live, OpenSky (anonymous + OAuth2), mock | done |
 | Poller: interval, view-based queries, 0.5 s debounce, 250 nm cap + notice | done |
-| **Zoomed-out world sample** (FR24-style): past 250 nm with Overwatch off, an OpenSky whole-world snapshot (≤ 1/min, 4 credits), thinned to one airborne aircraft per 40 px cell (`thin_world`) | done 2026-12-09 |
+| **Zoomed-out world sample** (FR24-style): past 250 nm with Overwatch off, an OpenSky whole-world snapshot (≤ 1/min, 4 credits), thinned to one airborne aircraft per 40 px cell (`thin_world`) | done 2026-12-09, released in v0.8.0 |
 | Details panel (dual units), selection, Esc / empty-click deselect, hover tooltip | done |
+| **Details as a bottom bar** (full width or floating card; laid out like a flight strip) | done 2026-12-09, released in v0.8.0 |
 | Trail during the session + **flight history since takeoff**, loaded on select | done (beyond spec) |
 | Search (hex / callsign / registration), "Not currently tracked" | done |
 | Errors: backoff ×2 up to 60 s (Retry-After honored), stale greying after 30 s, auto-recovery | done |
@@ -30,7 +31,57 @@ started. The user has run the app and said it "looks good already".
 | **Windows support** next to Linux: `install.ps1`, Start menu `.ico`, taskbar ID, no chmod on Windows, `SQUAWK_PROFILE_DIR`, Windows-path refusal in `squawk://`, `.gitattributes`, CI matrix Linux + Windows, README platform table | done 2026-12-03, released in v0.3.0, **not yet run on Windows** |
 | **Privacy & hardening** (branch `hardening`): blurred area queries, UA without URL, proxy (fail closed), no cookies/storage/permissions, `squawk://` page without file access, CSP, HTTPS-only/no redirects/20 MB cap, input caps, keyring secrets, remember-position toggle, SECURITY.md | done 2026-12-03, released in v0.2.0 |
 
-## Pin centring keeps the zoom (2026-12-09)
+## Details panel as a bottom bar (2026-12-09, released in v0.8.0)
+
+- User asked for a setting to show the details in a band along the bottom (like the round
+  screen's, but about a quarter of the window or less), photo on the left, details scrolling
+  beside it, as full width or floating. User chose: floating = inset card (10 px gap), and the
+  work on its own branch; the open world-sample work went to `main` first (6ec46c5).
+- Settings → Display → *Details panel*: `display/details` = `side` (default) / `bar` / `float`
+  → `display()["details"]` → `setStyle()` sets `body.bar` (+ `body.bar-float`), never with
+  the round screen.
+- First version (photo left, the side panel's table scrolling beside it) got "floating bar a
+  bit too wide, design not quite there yet". Redesigned with the frontend-design skill as a
+  **flight progress strip**, kept in the panel's existing look (ink, rules, JetBrains Mono):
+  CSS grid of photo | callsign + route | key figures (`#p-now`, the round screen's Alt / Speed /
+  Track / Squawk, 20 px) over the other fields, with one column per section (Aircraft, Flight,
+  Now, Position) that scroll together with their titles pinned. The route disclaimer runs along
+  the bottom. Floating = a centred card, at most 1120 px, with a shadow. Height `max(170px, 22vh)`.
+  `showDetails()` now writes one `<tbody>` per section (the side panel looks the same; its
+  section rule moved to `tbody + tbody tr.sec`). Tried and dropped: sideways-flowing columns
+  (`column-fill: auto`): ~21 columns of 2–3 rows at a 728 px window.
+- **× did nothing with Overwatch on** (user saw it in the full-width bar; it was every layout):
+  `deselect()` makes Overwatch pick again, i.e. the same aircraft. × and Esc now go through
+  `closeDetails()`: with Overwatch tracking the selection, it closes the details silently
+  and keeps the target, so they reopen only on a new lock-on or a tap. The empty-map tap
+  still means "pick again". × title now "Close (Esc)". Check: "× with Overwatch on".
+- Map credit (OSM licence), legend and toast move up while the bar is open. With the floating
+  card, legend and map credit stay at the bottom where the card leaves the corners free (user:
+  the legend was "floating in the air"): media queries at 1640 / 1860 px window width,
+  = 1120 + 2 × (legend 252 px / credit ≤ 360 px + 8 px); `interaction` checks 1280 and 1920 px. `select()` pans an
+  aircraft clicked under the bar into view (`panInside`) and resets the fields' scroll; the hover
+  explanation shows above the bar.
+- **Settings dropdowns were see-through** on the user's desktop (Hyprland, qt6ct + Kvantum theme
+  "wallbash": `composite`, `popup_blurring`): Kvantum drew combo pop-ups menu-like in its own
+  colours. `_qss()` now forces a plain list and paints the pop-up window and the highlight itself
+  (also the radar toolbar's source box). Checked offscreen with `QT_STYLE_OVERRIDE=kvantum`
+  (colours; translucency can't show offscreen): same as Fusion now. **Not seen on the real
+  desktop yet.**
+- Checks: pytest (display round-trip incl. `details`); `interaction` +8 (edge to edge and
+  18–26 % high; photo | callsign | figures in one row; section columns side by side that scroll
+  with pinned titles; route credit at the bottom; map credit above; tooltip above the bar;
+  floating centred ≤ 1120 px), shots `1d-bar`, `1e-bar-scrolled`, `1f-bar-float`.
+- **Flaky since the world-sample commit (not caused by the bar):** in `interaction`, v0.7.3
+  passes both Overwatch checks; 6ec46c5 fails "overwatch locks on … centred" (2/2, `off`
+  250–380 px), and this branch instead fails "standby: the user's zoom stays" (2 of 4 runs).
+  The world-sample steps zoom back to 8 before Overwatch starts, so the lock-on zoom to 11 is
+  now animated (≤ 4 levels) instead of instant from zoom 5; likely the known "Leaflet drops a
+  `setView()` during a zoom animation" race. Could be a real bug when Overwatch starts from a
+  zoom of 7–10. Not investigated yet.
+- Left out: a collapse button for the bar;
+  the radar ring legend (bottom left) is under the open bar.
+
+## Pin centring keeps the zoom (2026-12-09, released in v0.8.0)
 
 - User: centring on the pin should only centre it, never set a zoom. `fitPin()` (standby,
   Centred, ◎) now pans the pin to the centre (round screen + band: above the band, via
