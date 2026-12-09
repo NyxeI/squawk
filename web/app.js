@@ -111,8 +111,8 @@ const App = (() => {
     Scope.init();
     map.on("zoomend", () => { if (isRadar()) for (const e of store.values()) render(e); });
     map.on("click", () => deselect());
-    document.addEventListener("keydown", (e) => { if (e.key === "Escape") deselect(); });
-    $("panel-close").addEventListener("click", () => deselect());
+    document.addEventListener("keydown", (e) => { if (e.key === "Escape") closeDetails(); });
+    $("panel-close").addEventListener("click", () => closeDetails());
     $("round-menu").addEventListener("click", () => { if (bridge) bridge.showMenu(); });
     map.on("resize", () => { if (ow.standby || ow.centered) overwatchStep(); });  // e.g. toolbar hidden: refit
     initTips();
@@ -304,6 +304,15 @@ const App = (() => {
     if (bridge && byOverwatch) bridge.overwatchSelect(hex);
     else if (bridge) bridge.select(hex);
     if (!byOverwatch && ow.on && ow.pin) { ow.manual = hex; overwatchStep(); }  // follow the tap
+  }
+
+  // × and Esc. With Overwatch tracking the selected aircraft, deselect() would make it pick again
+  // (the same one, so the details never closed): here it keeps tracking, without the details, until
+  // it locks on to another aircraft or the user taps one. A tap on the map still means "pick again".
+  function closeDetails() {
+    if (!(ow.on && selected && selected === ow.target)) return deselect();
+    deselect(true);
+    if (bridge) bridge.select("");
   }
 
   function deselect(silent) {

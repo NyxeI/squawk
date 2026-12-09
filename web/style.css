@@ -288,6 +288,10 @@ body { font: 13px/1.35 system-ui, "Noto Sans", "DejaVu Sans", sans-serif; color:
 .bar:has(#panel:not([hidden])) .leaflet-bottom { bottom: calc(var(--bar-h) + var(--bar-gap)); }
 .bar #alt-legend { bottom: calc(var(--bar-h) + var(--bar-gap) + 22px); }
 .bar:has(#panel:not([hidden])) #toast { bottom: calc(var(--bar-h) + var(--bar-gap) + 36px); }
+/* ...but the floating card (≤ 1120 px, centred) leaves the corners free on wide windows: there they
+   stay put. Breakpoints = 1120 + 2 × (corner item + 8 px gap); legend 252 px, map credit ≤ 360 px. */
+@media (min-width: 1640px) { .bar-float #alt-legend { bottom: 22px; } }
+@media (min-width: 1860px) { .bar-float:has(#panel:not([hidden])) .leaflet-bottom { bottom: 0; } }
 
 /* ================================================================ motion (body.motion)
    Settings → Display → Animations. Motion only answers the user (select, deselect, a message

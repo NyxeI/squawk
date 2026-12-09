@@ -112,7 +112,8 @@ radar view, and right-click a spot to place the Overwatch pin (`Ctrl+O` turns it
      enters, Squawk zooms in on it, keeps it centred and opens its details. It stays on that
      aircraft until it leaves the circle, then picks the next one or goes back to standby.
      Click (or tap) another aircraft to follow that one instead, even outside the circle;
-     click the empty map to let Overwatch choose again.
+     click the empty map to let Overwatch choose again. × (or Esc) closes the details and
+     Overwatch keeps following the aircraft; they open again for the next one it locks on to.
      With **Centred** on (the ⌖ button under the zoom buttons while Overwatch runs, or the
      checkbox in Settings), the map stays centred on the pin instead: the aircraft is
      still picked and its details open, but Squawk doesn't zoom in or follow it.

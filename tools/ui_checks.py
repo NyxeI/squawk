@@ -268,15 +268,26 @@ if mode == "interaction":
                                         r["tip"] and r["tip"][0] >= 0 and r["tip"][2] <= r["W"]
                                         and r["tip"][3] <= r["panel"][1], r))))
     at(9.9, lambda: shot("1e-bar-scrolled"))
-    at(10, lambda: js("App.setStyle({details: 'float'});" + BOX_JS + """
-                       document.getElementById('tip').hidden = true;
-                       return {W: innerWidth, H: innerHeight, panel: box('#panel')};""",
-                       lambda r: (check("floating bar: a centred card, at most 1120 px, off the bottom edge",
-                                        r["panel"][0] >= 8 and r["panel"][3] <= r["H"] - 8
-                                        and r["panel"][2] - r["panel"][0] <= 1120
-                                        and abs(r["panel"][0] - (r["W"] - r["panel"][2])) <= 1, r))))
+    FLOAT_JS = BOX_JS + """document.getElementById('tip').hidden = true;
+        return {W: innerWidth, H: innerHeight, panel: box('#panel'), legend: box('#alt-legend'),
+                osm: box('.leaflet-control-attribution')};"""
+    def float_check(r, wide):
+        (l, t, rt, b), H = r["panel"], r["H"]
+        check(f"floating bar ({r['W']} px): a centred card, at most 1120 px, off the bottom edge",
+              l >= 8 and b <= H - 8 and rt - l <= 1120 and abs(l - (r["W"] - rt)) <= 1, r)
+        if wide:  # the card leaves the corners free: legend and map credit where they usually sit
+            check("floating bar, wide window: legend and map credit stay at the bottom, clear of the card",
+                  r["legend"][3] == H - 22 and r["legend"][2] < l and r["osm"][3] == H and r["osm"][0] > rt, r)
+        else:  # the card reaches under them: they move up above it
+            check("floating bar, narrow window: legend and map credit move up above the card",
+                  r["legend"][3] <= t and r["osm"][3] <= t, r)
+    at(10, lambda: js("App.setStyle({details: 'float'});" + FLOAT_JS, lambda r: float_check(r, False)))
     at(10.3, lambda: shot("1f-bar-float"))
-    at(10.4, lambda: js("App.setStyle({details: 'side', motion: true}); return 1", lambda _: None))
+    at(10.4, lambda: w.resize(1920, 1000))
+    at(10.9, lambda: js(FLOAT_JS, lambda r: float_check(r, True)))
+    at(11.2, lambda: shot("1g-bar-float-wide"))
+    at(11.3, lambda: w.resize(1280, 800))
+    at(11.6, lambda: js("App.setStyle({details: 'side', motion: true}); return 1", lambda _: None))
     at(18, lambda: state(lambda s: check("trail grows over polls", s["trail"] > ctx["trail0"],
                                          f"{ctx['trail0']} -> {s['trail']}")))
     at(18.5, lambda: js("""const r = {}; for (const tr of document.querySelectorAll('#p-fields tr:not(.sec)'))
@@ -396,6 +407,15 @@ if mode == "interaction":
         and not w.settings.overwatch_centered, s)))
     at(44, lambda: js(OW_STATE, lambda s: check("overwatch keeps it centred after polls",
                                                 s["target"] and s["off"] < 20, s)))
+    # × closes the details; Overwatch keeps tracking without them (it used to pick the same one again)
+    at(44.1, lambda: js("const t = App._debug().ow.target; document.getElementById('panel-close').click(); return t",
+                        lambda t: ow_template.update(closed=t)))
+    at(44.3, lambda: js("App.setOverwatch({});" + OW_STATE.replace(
+                            "return {", "return {panel: !document.getElementById('panel').hidden, ", 1),
+                        lambda s: check("× with Overwatch on: details closed, still tracking the same aircraft",
+                                        s["sel"] is None and not s["panel"] and s["target"]
+                                        and s["target"] == ow_template.get("closed")
+                                        and not s["standby"] and s["status"], s)))
     at(44.5, lambda: w._on_overwatch_pinned(0.0, -30.0))  # mid-Atlantic, no mock traffic
     at(46, lambda: js(OW_STATE, lambda s: (
         check("empty circle -> standby view, nothing selected",

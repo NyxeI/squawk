@@ -50,7 +50,15 @@ started. The user has run the app and said it "looks good already".
   `showDetails()` now writes one `<tbody>` per section (the side panel looks the same; its
   section rule moved to `tbody + tbody tr.sec`). Tried and dropped: sideways-flowing columns
   (`column-fill: auto`): ~21 columns of 2–3 rows at a 728 px window.
-- Map credit (OSM licence), legend and toast move up while the bar is open. `select()` pans an
+- **× did nothing with Overwatch on** (user saw it in the full-width bar; it was every layout):
+  `deselect()` makes Overwatch pick again, i.e. the same aircraft. × and Esc now go through
+  `closeDetails()`: with Overwatch tracking the selection, it closes the details silently
+  and keeps the target, so they reopen only on a new lock-on or a tap. The empty-map tap
+  still means "pick again". × title now "Close (Esc)". Check: "× with Overwatch on".
+- Map credit (OSM licence), legend and toast move up while the bar is open. With the floating
+  card, legend and map credit stay at the bottom where the card leaves the corners free (user:
+  the legend was "floating in the air"): media queries at 1640 / 1860 px window width,
+  = 1120 + 2 × (legend 252 px / credit ≤ 360 px + 8 px); `interaction` checks 1280 and 1920 px. `select()` pans an
   aircraft clicked under the bar into view (`panInside`) and resets the fields' scroll; the hover
   explanation shows above the bar.
 - **Settings dropdowns were see-through** on the user's desktop (Hyprland, qt6ct + Kvantum theme
