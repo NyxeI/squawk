@@ -107,7 +107,8 @@ body { font: 13px/1.35 system-ui, "Noto Sans", "DejaVu Sans", sans-serif; color:
                white-space: nowrap; vertical-align: top; }
 #p-fields td { padding: 5px 12px 5px 0; color: #fff; }
 #p-fields tr.sec th { padding: 12px 12px 4px; font-weight: 700; opacity: 1; letter-spacing: 1px; }
-#p-fields tr.sec:first-child th { padding-top: 6px; }
+#p-fields tbody:first-child tr.sec th { padding-top: 6px; }
+#p-fields tbody + tbody tr.sec { border-top: 1px solid #3a3d40; }  /* one tbody per section */
 #p-fields tr.sec, #p-fields tr.sec + tr { border-top-color: #3a3d40; }
 #p-fields tr[data-tip] th, #p-badges [data-tip] { cursor: help; }
 #p-fields tr[data-tip] th { text-decoration: underline dotted rgba(255, 255, 255, .5); text-underline-offset: 3px; }
@@ -235,6 +236,59 @@ body { font: 13px/1.35 system-ui, "Noto Sans", "DejaVu Sans", sans-serif; color:
 .round #p-fields td { padding-right: 4px; }
 .round #tip { left: 50%; right: auto !important; transform: translateX(-50%); max-width: 55vmin; }
 
+/* ================================================================ bottom bar (body.bar)
+   Settings → Display → Details panel, normal screen only. Laid out like a flight progress strip:
+   photo, then who it is (callsign, route), then the key figures in boxes over the other fields,
+   one column per section. Edge to edge, or a centred card (body.bar-float). */
+.bar { --bar-h: max(170px, 22vh); --bar-gap: 0px; }
+.bar-float { --bar-gap: 10px; }
+.bar #panel { top: auto; left: var(--bar-gap); right: var(--bar-gap); bottom: var(--bar-gap);
+              width: auto; height: var(--bar-h); max-height: none; box-sizing: border-box;
+              transform: none; overflow: hidden; border-width: 1px 0 0; }
+.bar-float #panel { width: min(100% - 2 * var(--bar-gap), 1120px); margin: 0 auto; border-width: 1px;
+                    box-shadow: 0 6px 24px rgba(0, 0, 0, .45); }
+/* :not([hidden]): a plain display here would outrank #panel[hidden] and keep the bar up */
+.bar #panel:not([hidden]) { display: grid; grid-template-columns: auto minmax(190px, 250px) 1fr;
+                            grid-template-rows: auto auto 1fr auto; }  /* figures, badges, route + fields, credit */
+.bar #panel-toggle { display: none; }
+.bar #p-photo:not([hidden]) { grid-area: 1 / 1 / -1 / 2; width: min(var(--bar-h) * 1.4, 22vw);
+                              display: flex; flex-direction: column; border-bottom: none;
+                              border-right: 1px solid #3a3d40; }
+.bar #p-photo img { flex: 1; min-height: 0; aspect-ratio: auto; }
+.bar #p-photo.nophoto { justify-content: center; }
+.bar #panel header { grid-area: 1 / 2; padding: 9px 12px 7px; }
+.bar #p-badges { grid-area: 2 / 2; }
+.bar #p-route { grid-area: 3 / 2; border-bottom: none; }
+.bar #p-route .codes { font-size: 16px; }
+.bar #p-route .arrow { margin: 0 6px; }
+/* the key figures: the strip's boxes, one rule across with the callsign */
+.bar #p-now { grid-area: 1 / 3; display: grid; grid-template-columns: repeat(4, 1fr);
+              border-left: 1px solid #3a3d40; border-bottom: 1px solid #3a3d40; }
+.bar #p-now div { padding: 9px 12px 7px; font-size: 20px; font-weight: 700; white-space: nowrap;
+                  overflow: hidden; text-overflow: ellipsis; }
+.bar #p-now div + div { border-left: 1px solid #1f2224; }
+.bar #p-now div::before { content: attr(data-k); display: block; margin-bottom: 2px; font-size: 10.5px;
+                          font-weight: 400; opacity: .55; }
+/* the other fields: one column per section, side by side (wrapping when narrow); only this part
+   scrolls, and each section keeps its title in view */
+.bar #p-fields { grid-area: 2 / 3 / 4 / 4; display: grid; grid-template-columns: repeat(auto-fit, minmax(240px, 1fr));
+                 align-content: start; margin: 0; min-height: 0; overflow-y: auto; border-left: 1px solid #3a3d40;
+                 scrollbar-width: thin; scrollbar-color: #3a3d40 transparent; }
+/* a rule between sections; the first one's slips under the panel's own (clipped) */
+.bar #p-fields tbody { display: block; margin-left: -1px; border-left: 1px solid #1f2224; }
+.bar #p-fields tr { display: flex; }
+.bar #p-fields th, .bar #p-fields td { padding-top: 4px; padding-bottom: 4px; }
+.bar #p-fields th { flex: 0 0 112px; box-sizing: border-box; }
+.bar #p-fields td { flex: 1; min-width: 0; overflow-wrap: anywhere; }
+.bar #p-fields tr.sec { position: sticky; top: 0; z-index: 1; background: #0b0c0d; border-top: none;
+                        box-shadow: 0 1px 0 #3a3d40; }  /* an edge for the rows that scroll under it */
+.bar #p-fields tbody tr.sec th { flex: 1; padding: 7px 12px 4px; }  /* tbody: outranks the side panel's first-section rule */
+.bar #p-credit { grid-area: 4 / 2 / 5 / 4; padding: 4px 12px 5px; border-top: 1px solid #3a3d40; }
+/* the map credit (licence), legend and messages stay above the open bar */
+.bar:has(#panel:not([hidden])) .leaflet-bottom { bottom: calc(var(--bar-h) + var(--bar-gap)); }
+.bar #alt-legend { bottom: calc(var(--bar-h) + var(--bar-gap) + 22px); }
+.bar:has(#panel:not([hidden])) #toast { bottom: calc(var(--bar-h) + var(--bar-gap) + 36px); }
+
 /* ================================================================ motion (body.motion)
    Settings → Display → Animations. Motion only answers the user (select, deselect, a message
    appearing); nothing moves on its own. One easing; 140 ms fades, 220 ms moves (= MOTION_MS in
@@ -257,6 +311,7 @@ body { font: 13px/1.35 system-ui, "Noto Sans", "DejaVu Sans", sans-serif; color:
   .motion #toast, .motion #notice, .motion #ow-status, .motion #alt-legend { opacity: 0; }
   .motion #panel:not([hidden]) { opacity: 0; translate: 12px 0; }
   .motion.round #panel:not([hidden]) { translate: none; }
+  .motion.bar #panel:not([hidden]) { translate: 0 12px; }
   .motion.round #panel:not([hidden]) + #band { translate: 0 100%; }
 }
 

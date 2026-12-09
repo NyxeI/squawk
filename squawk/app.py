@@ -92,7 +92,14 @@ def _qss(t) -> str:
         QLineEdit:focus, QSpinBox:focus, QDoubleSpinBox:focus, QComboBox:focus,
         QPushButton:hover, QPushButton:focus {{ border-color: {t[TEXT]}; }}
         QPushButton:default {{ border-color: {t[ACCENT]}; }}
-        QComboBox QAbstractItemView {{ background: {t[INK]}; border: 1px solid {t[RULE]}; }}
+        /* A plain list, painted opaque down to its window: desktop styles (Kvantum, Breeze) draw
+           menu-like combo pop-ups in their own colours, translucent and blurred. */
+        QComboBox {{ combobox-popup: 0; }}
+        QComboBoxPrivateContainer {{ background: {t[INK]}; border: 1px solid {t[RULE]}; }}
+        QComboBox QAbstractItemView {{ background: {t[INK]}; border: none; outline: none;
+            selection-background-color: {t[RAISE]}; selection-color: {t[TEXT]}; }}
+        QComboBox QAbstractItemView::item {{ padding: 4px 6px; }}
+        QComboBox QAbstractItemView::item:selected {{ background: {t[RAISE]}; color: {t[TEXT]}; }}
         QAbstractSpinBox {{ padding-right: 18px; }}
         QAbstractSpinBox, QComboBox {{ max-height: 18px; }}  /* content box: 24 px like a line edit */
         QAbstractSpinBox::up-button, QAbstractSpinBox::down-button {{ width: 16px; border: none;
@@ -340,6 +347,12 @@ class SettingsDialog(QDialog):
         self.rings = QCheckBox("Show", checked=settings.range_rings)
         form.addRow("Range rings", with_note(
             self.rings, "Around the nearest air traffic control centre; radar look only."))
+        self.details = QComboBox()
+        self.details.addItem("Side panel", "side")
+        self.details.addItem("Bottom bar, full width", "bar")
+        self.details.addItem("Bottom bar, floating", "float")
+        self.details.setCurrentIndex(self.details.findData(settings.details))
+        form.addRow("Details panel", self.details)
         self.round = QCheckBox("On", checked=settings.round_screen)
         form.addRow("Round screen", with_note(
             self.round, "No toolbar or status bar; the ☰ button opens the menu."))
@@ -360,7 +373,7 @@ class SettingsDialog(QDialog):
         self.ow_zoom.setEnabled(not settings.overwatch_centered)
         self.ow_centered.toggled.connect(lambda on: self.ow_zoom.setEnabled(not on))
         form.addRow("View", with_note(
-            self.ow_centered, "Keep the whole watch circle in view: no zoom, no following."))
+            self.ow_centered, "Keep the pin centred: no zoom, no following."))
         self.ow_history = QCheckBox("Load", checked=settings.overwatch_history)
         form.addRow("Flight history", with_note(
             self.ow_history, "For the tracked aircraft; 2 adsb.lol requests per new aircraft."))
@@ -962,6 +975,7 @@ class MainWindow(QMainWindow):
             self.settings.radar_background = dlg.background.currentData()
             self.settings.range_rings = dlg.rings.isChecked()
             self.settings.round_screen = dlg.round.isChecked()
+            self.settings.details = dlg.details.currentData()
             self.settings.animations = dlg.animations.isChecked()
             self.settings.overwatch_radius = dlg.ow_radius.value()
             self.settings.overwatch_zoom = dlg.ow_zoom.value()

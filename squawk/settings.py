@@ -179,6 +179,19 @@ class Settings:
     def round_screen(self, v: bool):
         self.q.setValue("display/round", bool(v))
 
+    DETAILS = ("side", "bar", "float")
+
+    @property
+    def details(self) -> str:
+        """Details panel: "side" (right), "bar" (bottom, edge to edge) or "float" (bottom, inset).
+        The round screen ignores it and keeps its own band."""
+        v = self._get("display/details", "side", str)
+        return v if v in self.DETAILS else "side"
+
+    @details.setter
+    def details(self, v: str):
+        self.q.setValue("display/details", v if v in self.DETAILS else "side")
+
     @property
     def animations(self) -> bool:
         """Short transitions (Settings tabs, details panel, selection ring). Off for slow
@@ -206,7 +219,8 @@ class Settings:
     def display(self) -> dict:
         """What the page needs: passed to App.init / App.setStyle."""
         return {"style": self.style, "background": self.radar_background,
-                "rings": self.range_rings, "round": self.round_screen, "motion": self.animations}
+                "rings": self.range_rings, "round": self.round_screen, "motion": self.animations,
+                "details": self.details}
 
     # ------------------------------------------------------------ Overwatch
     # Pin + radius: the closest aircraft inside the circle gets tracked. The exact pin stays in

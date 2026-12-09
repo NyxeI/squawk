@@ -26,6 +26,7 @@ const App = (() => {
   // [lat, lon, alt_ft|null, on_ground], like the history points
   const store = new Map();
   const isRadar = () => disp.style === "radar";
+  const isBar = () => document.body.classList.contains("bar");  // details as a bottom bar (setStyle)
 
   // ------------------------------------------------------------ helpers
   const $ = (id) => document.getElementById(id);
@@ -293,11 +294,13 @@ const App = (() => {
     drawTrail();
     drawRoute();
     $("panel").hidden = false;
-    $("panel").scrollTop = 0;  // a new aircraft starts at the top of its table
+    $("panel").scrollTop = $("p-fields").scrollTop = 0;  // a new aircraft starts at the top (bottom bar: the fields scroll)
     $("alt-legend").hidden = isRadar();
     showPhoto(e);
     showDetails();
     if (disp.round && !byOverwatch) map.panTo(viewCentre([e.d.lat, e.d.lon]));
+    else if (isBar() && !byOverwatch)  // clicked near the bottom: don't leave it under the bar
+      map.panInside([e.d.lat, e.d.lon], {paddingBottomRight: [0, map.getSize().y - $("panel").offsetTop + 20]});
     if (bridge && byOverwatch) bridge.overwatchSelect(hex);
     else if (bridge) bridge.select(hex);
     if (!byOverwatch && ow.on && ow.pin) { ow.manual = hex; overwatchStep(); }  // follow the tap
@@ -731,10 +734,11 @@ const App = (() => {
       c.dataset.k = k;  // label via CSS ::before
       return c;
     }));
-    $("p-fields").tBodies[0].innerHTML = rows
+    // one <tbody> per section: the bottom bar sets them side by side (style.css)
+    $("p-fields").innerHTML = rows
       .filter((r, i) => r[0] !== SECTION || (rows[i + 1] && rows[i + 1][0] !== SECTION))
-      .map(([k, v, tip = HELP[k]]) => k === SECTION ? `<tr class="sec"><th colspan="2">${esc(v)}</th></tr>`
-        : `<tr${tip ? ` data-tip="${esc(tip)}"` : ""}><th>${esc(k)}</th><td>${esc(v)}</td></tr>`).join("");
+      .map(([k, v, tip = HELP[k]], i) => k === SECTION ? `${i ? "</tbody>" : ""}<tbody><tr class="sec"><th colspan="2">${esc(v)}</th></tr>`
+        : `<tr${tip ? ` data-tip="${esc(tip)}"` : ""}><th>${esc(k)}</th><td>${esc(v)}</td></tr>`).join("") + "</tbody>";
   }
 
   // One persistent tooltip: showDetails() rebuilds the table every second, which would kill a native title tooltip.
@@ -745,7 +749,14 @@ const App = (() => {
       if (!t) { tip.hidden = true; return; }
       tip.textContent = t.dataset.tip;
       tip.hidden = false;
+      tip.style.left = "";  // set only for the bottom bar
       const r = t.getBoundingClientRect(), p = panel.getBoundingClientRect();
+      if (isBar()) {  // above the bar, at the hovered row (left of the panel is off-screen)
+        tip.style.right = "auto";
+        tip.style.left = `${Math.max(4, Math.min(r.left, window.innerWidth - tip.offsetWidth - 4))}px`;
+        tip.style.top = `${Math.max(4, p.top - tip.offsetHeight - 6)}px`;
+        return;
+      }
       if (disp.round) {  // above the panel (CSS centres it): left of it is outside the circle
         tip.style.top = `${Math.max(4, p.top - tip.offsetHeight - 6)}px`;
         return;
@@ -775,8 +786,8 @@ const App = (() => {
   const OW_TRIGGER_TEXT = {military: "military", fastjet: "fast jet", supersonic: "supersonic",
                            emergency: "emergency"};
 
-  // One-button bar under the zoom buttons. ◎ (pin-control): back to the pin, whole watch circle
-  // in view; shown only while Overwatch is off (when on, Overwatch decides where the map goes).
+  // One-button bar under the zoom buttons. ◎ (pin-control): back to the pin, zoom unchanged;
+  // shown only while Overwatch is off (when on, Overwatch decides where the map goes).
   // ⌖ (centred-control): toggles Overwatch's Centred mode; shown only while Overwatch is on.
   let pinControl = null, centredControl = null;
   const MapButton = L.Control.extend({
@@ -796,13 +807,11 @@ const App = (() => {
       return bar;
     },
   });
-  // Watch circle centred and fitted (standby, Centred, ◎), also after the map was dragged. On a
+  // Pin centred at the current zoom (standby, Centred, ◎), also after the map was dragged. On a
   // round screen with the details band open, in the part above the band (like viewCentre).
   function fitPin() {
-    const band = disp.round && !!selected;
-    const z = owZoomTo(map.getBoundsZoom(L.latLng(ow.pin).toBounds(2 * ow.radius_nm * NM).pad(band ? 0.4 : 0.25)));
-    const c = band ? viewCentre(ow.pin, z) : L.latLng(ow.pin);
-    if (map.getZoom() !== z || map.latLngToContainerPoint(c).distanceTo(map.getSize().divideBy(2)) > 2) map.setView(c, z);
+    const c = disp.round && selected ? viewCentre(ow.pin) : L.latLng(ow.pin);
+    if (map.latLngToContainerPoint(c).distanceTo(map.getSize().divideBy(2)) > 2) map.panTo(c);
   }
 
   function setOverwatch(cfg) {
@@ -950,6 +959,9 @@ const App = (() => {
     cl.toggle("bg-black", black);
     cl.toggle("bg-dark", radar && !black);
     cl.toggle("round", !!disp.round);
+    // Settings → Display → Details panel: a bottom bar instead of the side panel (round has its band)
+    cl.toggle("bar", !disp.round && (disp.details === "bar" || disp.details === "float"));
+    cl.toggle("bar-float", !disp.round && disp.details === "float");
     // Settings → Display → Animations; the system's "reduce motion" too, where the page can see it
     cl.toggle("motion", disp.motion !== false && !matchMedia("(prefers-reduced-motion: reduce)").matches);
     if (!map) return;
