@@ -78,6 +78,9 @@ started. The user has run the app and said it "looks good already".
   now animated (≤ 4 levels) instead of instant from zoom 5; likely the known "Leaflet drops a
   `setView()` during a zoom animation" race. Could be a real bug when Overwatch starts from a
   zoom of 7–10. Not investigated yet.
+- After the release: GitHub release pages written for v0.7.2 and v0.7.3 (tags existed, pages
+  didn't); README screenshots regenerated, plus `bar.jpg` in the gallery. The `readme` mode
+  now sets the circle-fitting zoom before the Overwatch shot (Centred keeps the zoom).
 - Left out: a collapse button for the bar;
   the radar ring legend (bottom left) is under the open bar.
 
