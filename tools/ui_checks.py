@@ -992,6 +992,10 @@ if mode == "readme":
         a = next(a for a in w.known.values() if not a["on_ground"] and (a.get("alt_ft") or 0) > 8000
                  and 35 < distance_nm(50.04, 8.56, a["lat"], a["lon"]) < 60)
         w.radar_action.setChecked(False)
+        # Centred keeps the zoom: start where the whole watch circle fits
+        js(f"""const m = App._debug().map, p = L.latLng({a["lat"]}, {a["lon"]});
+               m.setView(p, m.getBoundsZoom(p.toBounds(2 * {w.settings.overwatch_radius} * 1852).pad(.25)),
+                         {{animate: false}}); return 1""", lambda _: None)
         w._on_overwatch_pinned(a["lat"], a["lon"])
         w._on_overwatch_centered(True)
         w.ow_action.setChecked(True)
@@ -1010,8 +1014,11 @@ if mode == "readme":
 
     at(5, hero)
     at(9, lambda: w.grab().save(f"{SHOTS}/map.jpg", None, 90))
-    at(9.5, lambda: w.radar_action.setChecked(True))
-    at(11, lambda: shot("radar"))
+    # the details as a bottom bar: the lower half of the window (the radar switch below resets it)
+    at(9.2, lambda: js("App.setStyle({details: 'bar'}); return 1", lambda _: None))
+    at(9.6, lambda: w.grab().toImage().copy(0, 360, 1280, 440).save(f"{SHOTS}/bar.jpg", None, 90))
+    at(9.8, lambda: w.radar_action.setChecked(True))
+    at(11.3, lambda: shot("radar"))
     at(11.5, round_on)
     # select again after the resize, so the round layout places it above the details band
     at(12.5, lambda: js(f"App.deselect(); App.select({json.dumps(ctx['hex'])}); return 1", lambda _: None))

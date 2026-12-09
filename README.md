@@ -54,6 +54,12 @@ emergency, and Squawk shows such aircraft in red.*
       <b>Round screen:</b> everything stays inside the circle, and the details fill a band over
       the bottom third.</td>
   </tr>
+  <tr>
+    <td colspan="2"><img src="docs/screenshots/bar.jpg" alt="The details as a bar along the bottom of the map: callsign CFG5278 and its route from Frankfurt to Paris, then altitude FL247, speed 396 kt, track 24° and squawk 0602 in large type, and under them columns for aircraft, flight, now and position."><br>
+      <b>Bottom bar</b> (<i>Settings → Display → Details panel</i>): the details laid out like a
+      flight strip, the key figures in large type and one column per section. Edge to edge as
+      here, or as a floating card over the map.</td>
+  </tr>
 </table>
 
 <sub>Screenshots from <code>--mock</code> mode: simulated traffic around Frankfurt, invented
