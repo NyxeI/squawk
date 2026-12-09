@@ -23,7 +23,7 @@ def _finite(x) -> float:
 
 class Bridge(QObject):
     jsReady = Signal()
-    viewChanged = Signal(dict)  # {lat, lon, zoom, radius_nm, capped}
+    viewChanged = Signal(dict)  # {lat, lon, zoom, radius_nm, capped, bounds: [s, w, n, e]}
     selected = Signal(str, bool)  # hex ("" when deselected), picked by Overwatch
     searchRequested = Signal(str)
     statsChanged = Signal(int)  # aircraft currently on the map
@@ -40,10 +40,11 @@ class Bridge(QObject):
         try:
             v = json.loads(payload)
             v = {"lat": _finite(v["lat"]), "lon": _finite(v["lon"]), "zoom": int(v["zoom"]),
-                 "radius_nm": _finite(v["radius_nm"]), "capped": bool(v.get("capped"))}
+                 "radius_nm": _finite(v["radius_nm"]), "capped": bool(v.get("capped")),
+                 "bounds": [_finite(x) for x in v["bounds"]]}
             # longitudes may exceed ±180 after panning around the world (worldCopyJump)
             if not (-90 <= v["lat"] <= 90 and abs(v["lon"]) <= 720 and 0 <= v["zoom"] <= 20
-                    and 0 <= v["radius_nm"]):
+                    and 0 <= v["radius_nm"] and len(v["bounds"]) == 4):
                 raise ValueError("out of range")
         except (ValueError, KeyError, TypeError, OverflowError) as e:
             log.warning("bad view payload %r: %s", payload, e)

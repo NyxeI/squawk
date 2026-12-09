@@ -1,6 +1,6 @@
 # Squawk — project status
 
-Last updated: **2026-12-07** (release v0.7.3: a changed Tracking zoom ends the user's zoom; before that release v0.7.2: Overwatch keeps the user's zoom, subtle animations, route lookup for aircraft missing from the last poll, README intro + screenshots; before that release v0.7.1: Settings window rebuilt as tabs; before that release v0.7.0: round screen, Pi support, Overwatch Centred + ◎ ⌖ buttons, grayscale controls; its last parts were the review fixes: ⌖ keeps a tapped pick, round-screen Centred/overlay fixes, menu font, history cache, page crash reload, dead code removed; before that UI polish: one overlay style incl. Settings window, dark radar chrome, round key figures; Overwatch *Centred* option; before that ◎ centre-on-pin button, shown only with Overwatch off; before that icon direction without track + Overwatch follows a tapped aircraft, commit 52a053c; round-screen mode + standby re-centring, commit d29ad28; Raspberry Pi OS bullseye support, commit 27b1efe; release v0.6.1: Overwatch inner circles + triggers; before that v0.6.0: Overwatch mode and regional squawk meanings; before that v0.5.0, hover explanations in the details panel; the 3D work is stashed as `stash@{0}` "view-3d wip 2", restore with `git switch view-3d && git stash pop`). Before that: 2026-12-03, fifth session (details panel, altitude trail, photos; release v0.4.0). Version **0.7.3**, public remote
+Last updated: **2026-12-09** (zoomed-out world sample from OpenSky; before that release v0.7.3: a changed Tracking zoom ends the user's zoom; before that release v0.7.2: Overwatch keeps the user's zoom, subtle animations, route lookup for aircraft missing from the last poll, README intro + screenshots; before that release v0.7.1: Settings window rebuilt as tabs; before that release v0.7.0: round screen, Pi support, Overwatch Centred + ◎ ⌖ buttons, grayscale controls; its last parts were the review fixes: ⌖ keeps a tapped pick, round-screen Centred/overlay fixes, menu font, history cache, page crash reload, dead code removed; before that UI polish: one overlay style incl. Settings window, dark radar chrome, round key figures; Overwatch *Centred* option; before that ◎ centre-on-pin button, shown only with Overwatch off; before that icon direction without track + Overwatch follows a tapped aircraft, commit 52a053c; round-screen mode + standby re-centring, commit d29ad28; Raspberry Pi OS bullseye support, commit 27b1efe; release v0.6.1: Overwatch inner circles + triggers; before that v0.6.0: Overwatch mode and regional squawk meanings; before that v0.5.0, hover explanations in the details panel; the 3D work is stashed as `stash@{0}` "view-3d wip 2", restore with `git switch view-3d && git stash pop`). Before that: 2026-12-03, fifth session (details panel, altitude trail, photos; release v0.4.0). Version **0.7.3**, public remote
 https://github.com/NyxeI/squawk. Releases: **v0.1** (MVP + flight routes) and **v0.2.0**
 (privacy & hardening, merged from branch `hardening`), **v0.3.0** (radar view, Windows support), **v0.3.1** (`squawk://` exact-path rule, found by Windows CI),
 **v0.4.0** (more aircraft details, altitude-coloured trail, optional photos), **v0.5.0** (field explanations on hover, recent trace + smoothed trail), **v0.6.0** (Overwatch, squawk meanings per region), **v0.6.1** (Overwatch inner circles + triggers), **v0.7.0** (round screen, Raspberry Pi OS bullseye, Overwatch Centred and ◎ ⌖ buttons, grayscale controls, review fixes), **v0.7.1** (Settings window in tabs), **v0.7.2** (Overwatch keeps the user's zoom, subtle animations, route lookup fix), **v0.7.3** (a changed Tracking zoom ends the user's zoom).
@@ -15,6 +15,7 @@ started. The user has run the app and said it "looks good already".
 | Map, rotated icons by category, continuous altitude colors, emergency pulse | done |
 | Sources: adsb.fi (default), adsb.lol, airplanes.live, OpenSky (anonymous + OAuth2), mock | done |
 | Poller: interval, view-based queries, 0.5 s debounce, 250 nm cap + notice | done |
+| **Zoomed-out world sample** (FR24-style): past 250 nm with Overwatch off, an OpenSky whole-world snapshot (≤ 1/min, 4 credits), thinned to one airborne aircraft per 40 px cell (`thin_world`) | done 2026-12-09 |
 | Details panel (dual units), selection, Esc / empty-click deselect, hover tooltip | done |
 | Trail during the session + **flight history since takeoff**, loaded on select | done (beyond spec) |
 | Search (hex / callsign / registration), "Not currently tracked" | done |
@@ -511,6 +512,11 @@ Released in v0.4.0.
 - OAuth2 login for OpenSky with real client credentials (no account was available).
 
 **Known limitations:**
+- Zoomed-out world sample (2026-12-09, user picked OpenSky over adsb.fi's feeder-only
+  `/v2/snapshot` and over tiling 250 nm circles): anonymous OpenSky allows about 100 snapshots
+  (~100 min zoomed out) per day, and the world source's credits aren't shown in the status
+  bar. OpenSky has little mid-ocean coverage. Positions jump once a minute (no dead reckoning)
+  and are greyed only after 150 s. Not tried live yet.
 - Map tiles still show which area you view (in tile resolution); only a proxy or VPN hides
   your IP from the tile servers. Flight history and route lookups name the selected aircraft.
 - OpenSky area queries now use the blurred circle's square as bbox, which is larger than the

@@ -7,6 +7,7 @@ const App = (() => {
   const MAX_RADIUS_NM = 250;
   const PRUNE_AFTER_MS = 60_000;  // relative to the last successful update; = KNOWN_TTL_S in app.py
   const STALE_AFTER_MS = 30_000;  // wall clock: grey out
+  const WIDE_STALE_MS = 150_000;  // zoomed out: a snapshot every WORLD_INTERVAL_S (60 s, app.py) + position age
   const TRAIL_MAX = 500;
   const NM = 1852;
 
@@ -18,6 +19,8 @@ const App = (() => {
   let owLayer = null;
   let trailCount = 0;  // points in the drawn trail, for tests
   let selected = null, lastSuccess = 0, debounce = null;
+  let wide = false;  // showing a thinned world snapshot (zoomed out past MAX_RADIUS_NM)
+  const staleMs = () => wide ? WIDE_STALE_MS : STALE_AFTER_MS;
   let disp = {style: "map", background: "dark", rings: true};  // look, set by Python
   // hex -> {d, marker, rot, el, shape, color, trail, lastSeen}; trail points are
   // [lat, lon, alt_ft|null, on_ground], like the history points
@@ -125,17 +128,21 @@ const App = (() => {
   const viewRadiusNm = () => { const b = map.getBounds(); return map.distance(b.getSouthWest(), b.getNorthEast()) / 2 / NM; };
 
   function sendView() {
-    const c = map.getCenter();
+    const c = map.getCenter(), b = map.getBounds();
     const lon = ((c.lng + 540) % 360) - 180;  // wrap after worldCopyJump
     const v = {lat: c.lat, lon, zoom: map.getZoom(), radius_nm: Math.min(viewRadiusNm(), MAX_RADIUS_NM),
-               capped: zoomNotice()};
+               capped: zoomNotice(), bounds: [b.getSouth(), b.getWest(), b.getNorth(), b.getEast()]};
     if (bridge) bridge.onViewChanged(JSON.stringify(v));
   }
 
   // "Zoomed out" while the view is larger than what gets fetched; returns whether it is.
   function zoomNotice() {
     const n = $("notice"), capped = viewRadiusNm() > MAX_RADIUS_NM;
-    if (capped) { n.textContent = "Zoomed out — showing 250 nm around center"; n.hidden = false; n.classList.remove("error"); }
+    if (capped) {
+      n.textContent = ow.on ? "Zoomed out — showing 250 nm around center"
+        : "Zoomed out — showing a sample of world traffic (OpenSky, updated every minute)";
+      n.hidden = false; n.classList.remove("error");
+    }
     else if (!n.classList.contains("error")) n.hidden = true;
     return capped;
   }
@@ -248,9 +255,11 @@ const App = (() => {
     }
     if (!payload.merge) {
       lastSuccess = now;
+      wide = !!payload.wide;
       setError(null);
+      const keep = wide && new Set(payload.aircraft.map((d) => d.hex));  // a wide update is the whole set
       for (const [hex, e] of store) {
-        if (lastSuccess - e.lastSeen > PRUNE_AFTER_MS) {
+        if (keep ? !keep.has(hex) && hex !== selected : lastSuccess - e.lastSeen > PRUNE_AFTER_MS) {
           layer.removeLayer(e.marker);
           store.delete(hex);
           if (hex === selected) deselect();
@@ -266,7 +275,7 @@ const App = (() => {
   function tick() {
     const now = Date.now();
     for (const e of store.values()) {
-      const stale = now - e.lastSeen > STALE_AFTER_MS;
+      const stale = now - e.lastSeen > staleMs();
       if (stale !== e.el.classList.contains("stale")) e.el.classList.toggle("stale", stale);
     }
     if (selected) showDetails();
@@ -664,7 +673,7 @@ const App = (() => {
                                  `${(SQUAWK_NAMES[d.squawk] || "emergency").toUpperCase()}</span>`);
     if (d.military) badges.push('<span class="mil" data-tip="Flagged as military by the data source">MILITARY</span>');
     if (d.on_ground) badges.push('<span class="gnd" data-tip="The transponder reports that the aircraft is on the ground">ON GROUND</span>');
-    if (age > STALE_AFTER_MS / 1000) badges.push('<span class="stale" data-tip="No update for a while; the position may be out of date">STALE</span>');
+    if (age > staleMs() / 1000) badges.push('<span class="stale" data-tip="No update for a while; the position may be out of date">STALE</span>');
     if (e.route && e.route.state === "ok" && !e.route.plausible)
       badges.push('<span class="unconf" data-tip="The aircraft is far from this route">ROUTE UNCONFIRMED</span>');
     showRouteHeader(e);
@@ -951,7 +960,7 @@ const App = (() => {
     if (black) { map.attributionControl.addAttribution(COAST_CREDIT); Scope.loadCoast(); }
     for (const e of store.values()) {
       render(e);
-      e.el.classList.toggle("stale", Date.now() - e.lastSeen > STALE_AFTER_MS);
+      e.el.classList.toggle("stale", Date.now() - e.lastSeen > staleMs());
     }
     if (selected) { drawTrail(); drawRoute(); $("alt-legend").hidden = radar; }
     if (owLayer) setOverwatch({});  // recolour the pin
@@ -1167,7 +1176,7 @@ const App = (() => {
         ctx.beginPath();
         for (const e of store.values()) {
           const t = e.trail, i = t.length - 1 - k;
-          if (i < 0 || now - e.lastSeen > STALE_AFTER_MS) continue;
+          if (i < 0 || now - e.lastSeen > staleMs()) continue;
           let lon = t[i][1];
           while (lon - cLon > 180) lon -= 360;
           while (cLon - lon > 180) lon += 360;

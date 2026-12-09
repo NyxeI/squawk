@@ -272,7 +272,12 @@ with the photographer's name and a link to the photo page (opens in your browser
 kept in memory for 6 hours and never saved to disk. Many private and military aircraft have
 no photo. airport-data.com thumbnails are small (200 px wide) and look soft in the panel.
 
-When you zoom out beyond 250 nm, only a 250 nm circle around the map center is queried.
+**Zoomed out beyond 250 nm** (Overwatch off), the area sources can't cover the view, so Squawk
+shows a sample of world traffic instead, like Flightradar24: a whole-world snapshot from
+OpenSky, fetched at most once a minute, thinned to about one airborne aircraft per 40 px of
+screen (emergencies and the selected aircraft always stay). Each snapshot costs 4 OpenSky
+credits: about 100 minutes zoomed out per day anonymously, about 16 hours with an OpenSky API
+client. OpenSky has few receivers far out at sea, so ocean crossings show mostly near the coasts.
 
 Map tiles © [OpenStreetMap](https://www.openstreetmap.org/copyright) contributors.
 Leaflet © Vladimir Agafonkin (BSD-2-Clause, see `web/leaflet/LICENSE`).
@@ -300,6 +305,7 @@ What Squawk sends, and to whom:
 |---|---|---|
 | The selected data source (adsb.fi, …) | every refresh | your IP address and a **blurred area**: the query center snaps to a 0.5° grid (~55 km) and the radius to 25 nm steps, so the server learns roughly which region you look at, not where you zoomed in. With Overwatch on, the area is the blurred circle around the pin instead of the view |
 | OpenStreetMap tile servers | when you pan or zoom (not in the black radar scope) | your IP address and the map tiles you view (tiles are cached on disk) |
+| OpenSky | while zoomed out beyond 250 nm (Overwatch off), at most once a minute | your IP address only: it asks for the whole world, no area |
 | adsb.lol / OpenSky | when you click an aircraft | which aircraft you selected (for its flight history) |
 | adsbdb.com | when you click an airliner | its callsign (for the route) |
 | airport-data.com or Planespotters.net | when you click an aircraft, **only if photos are switched on** | its ICAO hex (for the photo) |

@@ -157,6 +157,10 @@ class OpenSkySource(Source):
         self._last = parse_opensky(self._get(params))
         return self._last
 
+    def fetch_world(self):
+        """Every aircraft OpenSky has, world-wide (no bbox: 4 credits, sends no area)."""
+        return parse_opensky(self._get({"extended": 1}))
+
     def lookup_one(self, kind, value):
         if kind == "hex":
             return parse_opensky(self._get({"icao24": value.lstrip("~"), "extended": 1}))

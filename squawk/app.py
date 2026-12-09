@@ -10,6 +10,7 @@ import math
 import os
 import sys
 import time
+import zlib
 from pathlib import Path
 
 from PySide6.QtCore import (QEasingCurve, QObject, QParallelAnimationGroup, QPoint, QPropertyAnimation,
@@ -136,6 +137,36 @@ def area_query(view: dict, overwatch: dict):
         lat, lon = overwatch["pin"]
         return coarse_query(lat, lon, float(overwatch["radius_nm"]))
     return coarse_query(view["lat"], view["lon"], min(view["radius_nm"], 250.0))
+
+
+# Zoomed out past the 250 nm the area APIs return, the map shows a sample of a world snapshot.
+WORLD_INTERVAL_S = 60  # 4 OpenSky credits each; WIDE_STALE_MS in web/app.js allows for it
+CELL_PX = 40  # at most one aircraft per screen cell this size
+
+
+def thin_world(aircraft: list, view: dict, keep=(), age: float = 0.0) -> list:
+    """A Flightradar24-style sample for a zoomed-out view: airborne aircraft inside the view's
+    bounds, at most one per CELL_PX screen cell. The grid is fixed to the world and a cell's pick
+    is the lowest hash of its hex, so pans and refreshes keep the same aircraft. Emergencies in
+    view and the hexes in `keep` (the selected aircraft) always stay. `age` (of the snapshot) is
+    added to seen_s, so a snapshot sent again doesn't look fresh."""
+    s, w, n, e = view["bounds"]
+    per_world = 256 * 2 ** view["zoom"] / CELL_PX  # cells across the Web Mercator world
+    out, best = [], {}
+    for a in aircraft:
+        lon = a["lon"] if e - w >= 360 else w + (a["lon"] - w) % 360  # bounds can pass ±180
+        inside = s <= a["lat"] <= n and lon <= e
+        if a["hex"] in keep or (inside and a["emergency"]):
+            out.append(a)
+        elif inside and not a["on_ground"]:
+            lat = math.radians(max(-85.0, min(85.0, a["lat"])))
+            cell = (int((a["lon"] + 180) / 360 * per_world),
+                    int((1 - math.asinh(math.tan(lat)) / math.pi) / 2 * per_world))
+            h = zlib.crc32(a["hex"].encode())
+            if cell not in best or h < best[cell][0]:
+                best[cell] = (h, a)
+    out += [a for _, a in best.values()]
+    return [dict(a, seen_s=a["seen_s"] + age) for a in out] if age else out
 
 
 # ---------------------------------------------------------------- background jobs
@@ -506,6 +537,9 @@ class MainWindow(QMainWindow):
         self._jobs: set[Job] = set()
         self.backoff = Backoff(cap_s=60.0)
         self.view: dict | None = None
+        self.world: tuple[float, list] | None = None  # (fetched_at, aircraft) for zoomed-out views
+        self._world_src: Source | None = None
+        self.selected = ""  # hex shown in the details panel
         self.js_ready = False
         self.in_flight = False
         self.pending = False
@@ -713,6 +747,14 @@ class MainWindow(QMainWindow):
         if self.in_flight:
             self.pending = True  # refetch once the running one returns
             return
+        v = self.view
+        wide = v["capped"] and not self.settings.overwatch["on"]
+        age = time.monotonic() - self.world[0] if self.world else math.inf
+        if wide and age < WORLD_INTERVAL_S:  # served from the snapshot, no request
+            self.pending = False
+            self._deliver(thin_world(self.world[1], v, {self.selected}, age), wide=True)
+            self._schedule(WORLD_INTERVAL_S - age)
+            return
         now = time.monotonic()
         spacing = self.source.min_spacing
         if self.quota_paced:  # panning must not burn a scarce quota either
@@ -726,11 +768,13 @@ class MainWindow(QMainWindow):
 
         self.in_flight, self.pending = True, False
         self.last_start = now
-        v, src, gen = self.view, self.source, self.gen
-        # servers only ever see a blurred area (grid cell), never the exact view
-        q = area_query(v, self.settings.overwatch)
-        job = Job(lambda: src.fetch_area(*q))
-        job.signals.done.connect(lambda r: self._on_fetch_done(gen, r))
+        src, gen = self.source, self.gen
+        if wide:  # the whole world: no area leaves the machine at all
+            job = Job(self.world_source().fetch_world)
+        else:  # servers only ever see a blurred area (grid cell), never the exact view
+            q = area_query(v, self.settings.overwatch)
+            job = Job(lambda: src.fetch_area(*q))
+        job.signals.done.connect(lambda r: self._on_fetch_done(gen, r, wide))
         job.signals.failed.connect(lambda e: self._on_fetch_failed(gen, e))
         self._start(job)
 
@@ -740,21 +784,38 @@ class MainWindow(QMainWindow):
         job.signals.failed.connect(lambda *_: self._jobs.discard(job))
         self.pool.start(job)
 
-    def _on_fetch_done(self, gen, aircraft: list):
+    def world_source(self) -> Source:
+        """Where world snapshots come from: OpenSky, the only free source without the 250 nm cap."""
+        if self.source.key in ("opensky", "mock"):
+            return self.source
+        if self._world_src is None:
+            self._world_src = make_source("opensky", *self.settings.opensky_credentials)
+        return self._world_src
+
+    def _on_fetch_done(self, gen, aircraft: list, wide: bool = False):
         if gen != self.gen:
             return
         self.in_flight = False
         self.backoff.success()
+        if wide:  # request_fetch serves the new snapshot, or the area if zoomed back in meanwhile
+            self.world = (time.monotonic(), aircraft)
+            self.request_fetch()
+            return
+        self._deliver(aircraft)
+        if self.pending:
+            self.request_fetch()
+        else:
+            self._schedule(self.effective_interval)
+
+    def _deliver(self, aircraft: list, wide: bool = False):
+        """Show aircraft on the map. A wide update replaces the whole set on the page."""
         self.error = None
         self.last_update = time.monotonic()
         self._remember(aircraft)
         for h in [h for h, t in self.known_at.items() if self.last_update - t > self.KNOWN_TTL_S]:
             del self.known[h], self.known_at[h]
-        self.js(f"App.update({json.dumps({'aircraft': aircraft, 'source': self.source.name})})")
-        if self.pending:
-            self.request_fetch()
-        else:
-            self._schedule(self.effective_interval)
+        payload = {'aircraft': aircraft, 'source': self.source.name, 'wide': wide}
+        self.js(f"App.update({json.dumps(payload)})")
         self._update_status()
 
     # Aircraft stay known as long as the page shows them (PRUNE_AFTER_MS in web/app.js), so a click
@@ -799,6 +860,7 @@ class MainWindow(QMainWindow):
 
     def _switch_source(self, key: str):
         self.gen += 1
+        self._world_src = None  # also runs after a Settings save: picks up new OpenSky credentials
         self.in_flight = self.pending = False
         self.backoff.success()
         self.error = None
@@ -923,6 +985,7 @@ class MainWindow(QMainWindow):
     HISTORY_TTL_S = 300
 
     def _on_selected(self, hex_: str, auto: bool = False):
+        self.selected = hex_
         if not hex_:
             return
         self._lookup_route(hex_)

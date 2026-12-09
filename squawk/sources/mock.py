@@ -122,6 +122,9 @@ class MockSource(Source):
         t = self._check()
         return [a for a in self.all(t) if distance_nm(lat, lon, a["lat"], a["lon"]) <= radius_nm]
 
+    def fetch_world(self):
+        return self.all(self._check())
+
     def fetch_trace(self, hex_):
         """The last 30 minutes of the simulated orbit, every 20 s. Airborne aircraft climb
         from the ground during the first 15 minutes, so the altitude colours show."""

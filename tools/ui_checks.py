@@ -274,10 +274,20 @@ if mode == "interaction":
     at(30.5, lambda: check("status bar text", "aircraft · Mock" in w.status_label.text(),
                            w.status_label.text()))
     at(31, lambda: js("App._debug().map.setZoom(5); return 1", lambda _: None))
-    at(33, lambda: state(lambda s: (check("zoomed-out notice", s["notice"] and "250 nm" in s["notice"],
-                                          s["notice"]), shot("3-zoomed-out"))))
-    at(34, lambda: check("view radius capped at 250", w.view["radius_nm"] <= 250 and w.view["capped"],
-                         w.view))
+    WIDE_JS = "return [...App._debug().store.values()].filter((e) => e.d.on_ground).length;"
+    at(32.6, lambda: state(lambda s: (
+        ctx.update(wide=s["count"]),
+        check("zoomed-out notice", s["notice"] and "sample" in s["notice"], s["notice"]),
+        check("zoomed out: a thinned sample", 0 < s["count"] < len(w.source.all(0)),
+              (s["count"], len(w.source.all(0)))),
+        shot("3-zoomed-out"))))
+    at(32.7, lambda: js(WIDE_JS, lambda n: check("zoomed out: no aircraft on the ground", n == 0, n)))
+    at(32.8, lambda: check("view radius capped at 250", w.view["radius_nm"] <= 250 and w.view["capped"],
+                           w.view))
+    at(33.2, lambda: js("App._debug().map.setZoom(8); return 1", lambda _: None))
+    at(34.5, lambda: state(lambda s: check("zoomed back in: every aircraft again",
+                                           s["count"] > ctx["wide"] and not s["notice"],
+                                           (s["count"], ctx["wide"], s["notice"]))))
 
     # Overwatch: pin on an aircraft -> lock-on; pin over empty ocean -> standby; off -> gone
     def ow_pin_on_aircraft():

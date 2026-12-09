@@ -10,7 +10,7 @@ items: `STATUS.md`. Read it first and update it at the end of a session.**
 ```sh
 python -m squawk                 # live (default source adsb.fi)
 python -m squawk --mock          # offline simulated traffic (--mock-count N, --mock-outage A:B)
-python -m pytest -q              # 104 tests incl. offscreen smoke test (~8 s)
+python -m pytest -q              # 109 tests incl. offscreen smoke test (~8 s)
 
 # end-to-end UI checks, offscreen, with throwaway settings
 # (modes: interaction | radar | round | outage | perf | perf-radar | security | live SRC |
@@ -53,6 +53,9 @@ Dependencies on this machine come from Arch packages: `pyside6`, `qt6-webengine`
 
 - `squawk/app.py`: main window, toolbar, status bar, poller (single-shot QTimer; in-flight guard,
   per-source spacing, `Backoff`, quota pacing), search, history fetch, `--smoke-test`.
+  Zoomed out past 250 nm with Overwatch off ("wide"), the poller fetches an OpenSky world
+  snapshot (`fetch_world`, cached `WORLD_INTERVAL_S`), and `thin_world()` sends the page one
+  aircraft per screen cell; a `wide` update replaces the page's whole set.
 - `squawk/bridge.py`: QWebChannel object (JS → Python). Python → JS goes through `runJavaScript("App.…")`.
 - `squawk/sources/`: `base.py` (Source interface, `http_request`, `Quota`, `RateLimiter`),
   `adsbx_v2.py` (adsb.fi / adsb.lol / airplanes.live share one parser; adsb.lol trace client),

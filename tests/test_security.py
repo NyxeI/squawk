@@ -214,10 +214,10 @@ def test_bridge_validation(qapp_or_skip):
     assert got["sel"] == ["3c6444", "~2a0b1c", ""]
     b.search("x" * 500)
     assert got["q"] == ["x" * 32]
-    good = {"lat": 50, "lon": 8, "zoom": 8, "radius_nm": 60}
+    good = {"lat": 50, "lon": 8, "zoom": 8, "radius_nm": 60, "bounds": [49, 6, 51, 10]}
     b.onViewChanged(json.dumps(good))
     for bad in [dict(good, lat=91), dict(good, radius_nm=-1), dict(good, zoom=99),
-                dict(good, lon="x")]:
+                dict(good, lon="x"), dict(good, bounds=[49, 6, 51]), dict(good, bounds="abcd")]:
         b.onViewChanged(json.dumps(bad))
     b.onViewChanged('{"lat": NaN, "lon": 8, "zoom": 8, "radius_nm": 1}')
     assert len(got["view"]) == 1
