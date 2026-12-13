@@ -7,6 +7,8 @@
   For Linux, Windows and the Raspberry Pi. Free community ADS-B data, no account, no API key.
 </p>
 
+<p align="center">User manual: <a href="docs/MANUAL.md">English</a> · <a href="docs/ANLEITUNG.md">Deutsch</a></p>
+
 ![Map view: aircraft over western Germany, coloured by altitude. The selected Boeing 777 shows the path it has flown, its route to Paris as a dashed line, and its details in the panel on the right.](docs/screenshots/map.jpg)
 
 Squawk shows the aircraft flying near you right now. Click one to see what it is, where it is

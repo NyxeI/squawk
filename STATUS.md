@@ -31,6 +31,19 @@ started. The user has run the app and said it "looks good already".
 | **Windows support** next to Linux: `install.ps1`, Start menu `.ico`, taskbar ID, no chmod on Windows, `SQUAWK_PROFILE_DIR`, Windows-path refusal in `squawk://`, `.gitattributes`, CI matrix Linux + Windows, README platform table | done 2026-12-03, released in v0.3.0, **not yet run on Windows** |
 | **Privacy & hardening** (branch `hardening`): blurred area queries, UA without URL, proxy (fail closed), no cookies/storage/permissions, `squawk://` page without file access, CSP, HTTPS-only/no redirects/20 MB cap, input caps, keyring secrets, remember-position toggle, SECURITY.md | done 2026-12-03, released in v0.2.0 |
 
+## User manual, English and German (2026-12-13)
+
+- `docs/MANUAL.md` and `docs/ANLEITUNG.md`, same content, linked from the README: for end users, no
+  setup specific to one device. They quote UI labels and messages: update both when those change.
+- Touch checked offscreen with synthetic touch events on the round screen, Qt 6.12 and 6.7.3: long
+  press places the Overwatch pin, tap selects, tap on a field shows its explanation, pinch and drag
+  work. Not tried on a real touch screen.
+- **Open:** *Leave round screen mode* on a round 720×720 display is a trap: the toolbar's *Settings*
+  (x = 671, y = 21) is outside the circle, so there is no way back by touch. The manual warns and
+  gives the INI fix (`round=true`). Possible fix: a confirmation, or keep ☰ on square windows.
+- **Open:** the Settings tabs don't scroll by dragging the content (no `QScroller`), only with the
+  narrow scrollbar.
+
 ## Details panel as a bottom bar (2026-12-09, released in v0.8.0)
 
 - User asked for a setting to show the details in a band along the bottom (like the round
