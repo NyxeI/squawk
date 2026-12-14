@@ -31,6 +31,17 @@ started. The user has run the app and said it "looks good already".
 | **Windows support** next to Linux: `install.ps1`, Start menu `.ico`, taskbar ID, no chmod on Windows, `SQUAWK_PROFILE_DIR`, Windows-path refusal in `squawk://`, `.gitattributes`, CI matrix Linux + Windows, README platform table | done 2026-12-03, released in v0.3.0, **not yet run on Windows** |
 | **Privacy & hardening** (branch `hardening`): blurred area queries, UA without URL, proxy (fail closed), no cookies/storage/permissions, `squawk://` page without file access, CSP, HTTPS-only/no redirects/20 MB cap, input caps, keyring secrets, remember-position toggle, SECURITY.md | done 2026-12-03, released in v0.2.0 |
 
+## Map tiles after an outage (2026-12-14, branch `tiles-after-outage`, not merged)
+
+- Leaflet never asks again for a tile that failed, so after a start without network the planes came
+  back on a blank map until someone moved it. `tiles.on("tileerror")` now sets `tilesFailed`, and
+  `setError(null)` (first successful poll after an error) redraws the tile layer once.
+- Check in `ui_checks outage`: "failed map tiles are loaded again" (24 of 24 stayed blank before).
+  pytest 109, `interaction` and `outage` pass.
+- Found while making **round-wifi** (https://github.com/NyxeI/round-wifi, next to this folder), the
+  Wi-Fi setup screen for the Pi kiosk. Separate on purpose: no shared code, files or settings. Both
+  were run together on a virtual 720×720 screen under matchbox; not on the Pi yet.
+
 ## User manual, English and German (2026-12-13)
 
 - `docs/MANUAL.md` and `docs/ANLEITUNG.md`, same content, linked from the README: for end users, no

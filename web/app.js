@@ -16,6 +16,7 @@ const App = (() => {
   const DOTS = 5;           // radar history dots per aircraft
 
   let map = null, bridge = null, layer = null, trailLayer = null, routeLayer = null, tiles = null;
+  let tilesFailed = false;
   let owLayer = null;
   let trailCount = 0;  // points in the drawn trail, for tests
   let selected = null, lastSuccess = 0, debounce = null;
@@ -74,6 +75,7 @@ const App = (() => {
       maxZoom: 19,
       attribution: '&copy; <a href="https://www.openstreetmap.org/copyright">OpenStreetMap</a> contributors',
     });
+    tiles.on("tileerror", () => { tilesFailed = true; });
     Object.assign(disp, cfg.display || {});
     if (!blackScope()) tiles.addTo(map);
     map.attributionControl.setPrefix(`Squawk ${esc(cfg.version)} · Leaflet`);
@@ -939,6 +941,10 @@ const App = (() => {
     } else if (n.classList.contains("error")) {
       n.classList.remove("error");
       n.hidden = true;
+      if (tilesFailed) {  // back online: Leaflet never retries a failed tile by itself
+        tilesFailed = false;
+        tiles.redraw();
+      }
       if (map) zoomNotice();
     }
   }

@@ -685,6 +685,10 @@ elif mode == "outage":
                                     check("nothing pruned during outage", s["count"] == ctx["c0"]),
                                     shot("4-outage-stale"))))
     at(43, lambda: log("status:", w.status_label.text(), "backoff delay", w.backoff.delay))
+    # Tiles that failed while offline: Leaflet never asks for them again by itself.
+    at(44, lambda: js("""const t = [...document.querySelectorAll('.leaflet-tile')];
+                         t.forEach((i) => { i.dataset.failed = 1; i.dispatchEvent(new Event('error')); });
+                         return t.length;""", lambda n: ctx.update(tiles=n)))
     ctx_recover = {}
 
     def poll_recover():
@@ -695,7 +699,11 @@ elif mode == "outage":
     at(100, lambda: state(lambda s: (
         check("recovers without restart", w.error is None and s["stale"] == 0 and s["notice"] is None,
               f"recovered at {ctx_recover.get('t')} s; {s}"),
-        shot("5-recovered"))))
+        shot("5-recovered"),
+        js("""return [document.querySelectorAll('.leaflet-tile').length,
+                      document.querySelectorAll('.leaflet-tile[data-failed]').length];""",
+           lambda r: check("failed map tiles are loaded again", ctx["tiles"] and r[0] and not r[1],
+                           f"{ctx['tiles']} failed; now [tiles, still failed] = {r}")))))
     END = 101
 
 # ------------------------------------------------------------------ perf (2000 aircraft)
