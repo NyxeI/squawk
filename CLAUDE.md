@@ -56,6 +56,10 @@ Dependencies on this machine come from Arch packages: `pyside6`, `qt6-webengine`
   Zoomed out past 250 nm with Overwatch off ("wide"), the poller fetches an OpenSky world
   snapshot (`fetch_world`, cached `WORLD_INTERVAL_S`), and `thin_world()` sends the page one
   aircraft per screen cell; a `wide` update replaces the page's whole set.
+  Python → JS: `self.call("fn", *args)` = `App.fn(…)` with every argument as JSON.
+- `squawk/dialog.py`: the Settings window (`SettingsDialog`, tabs; `save()` writes every field) and
+  the Qt styling shared with the round-screen menu and the toolbar (`TOKENS`, `overlay_style()`,
+  `_qss()`, `chrome_qss()`, `mono_family()`).
 - `squawk/bridge.py`: QWebChannel object (JS → Python). Python → JS goes through `runJavaScript("App.…")`.
 - `squawk/sources/`: `base.py` (Source interface, `http_request`, `Quota`, `RateLimiter`),
   `adsbx_v2.py` (adsb.fi / adsb.lol / airplanes.live share one parser; adsb.lol trace client),
@@ -135,7 +139,7 @@ Dependencies on this machine come from Arch packages: `pyside6`, `qt6-webengine`
 - Qt `setFont()` doesn't reach pop-ups (submenus, combo box lists); set fonts as QSS
   (`overlay_style()`).
 - Qt widgets: once a widget has a stylesheet, palettes set on its parents are ignored. The
-  Settings window, ☰ menu and radar toolbar are coloured with QSS (`_qss()` in `app.py`);
+  Settings window, ☰ menu and radar toolbar are coloured with QSS (`_qss()` in `dialog.py`);
   `TOKENS` there mirrors the colours in `web/style.css`.
 - `QTabWidget.setTabBar()`: Qt turns `drawBase` off only for the bar it makes itself; a custom
   bar needs `setDrawBase(False)`, or a line runs along the top of the tabs.

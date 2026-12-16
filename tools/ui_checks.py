@@ -108,7 +108,7 @@ def settings_check(side, tag):
     or controls end up under the scrollbar; labels level with their control."""
     from PySide6.QtWidgets import QFormLayout
 
-    from squawk.app import SettingsDialog
+    from squawk.dialog import SettingsDialog
     dlg = SettingsDialog(w.settings, w)
     dlg.resize(side, side)
     dlg.show()
@@ -559,7 +559,8 @@ elif mode == "round":
               standby: d.ow.standby, target: d.ow.target,
               pinOff: d.ow.pin ? m.latLngToContainerPoint(d.ow.pin).distanceTo(m.getSize().divideBy(2)) : null};
     """
-    inside = lambda s, *keys: all(s[k] is None or s[k] <= 0 for k in keys)
+    def inside(s, *keys):
+        return all(s[k] is None or s[k] <= 0 for k in keys)
 
     def round_js(cb):
         js(ROUND_JS, cb)

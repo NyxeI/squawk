@@ -296,7 +296,7 @@ body { font: 13px/1.35 system-ui, "Noto Sans", "DejaVu Sans", sans-serif; color:
 /* ================================================================ motion (body.motion)
    Settings → Display → Animations. Motion only answers the user (select, deselect, a message
    appearing); nothing moves on its own. One easing; 140 ms fades, 220 ms moves (= MOTION_MS in
-   app.py), 450 ms for the selection ring. Entrances move a little, exits only fade. Small overlays
+   dialog.py), 450 ms for the selection ring. Entrances move a little, exits only fade. Small overlays
    fade without moving: ui_checks measures their boxes the moment they appear. Showing and hiding
    stays the `hidden` attribute; `display … allow-discrete` keeps an element up until it has faded. */
 .motion { --ease: cubic-bezier(.2, .7, .2, 1); }
