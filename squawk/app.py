@@ -18,7 +18,7 @@ from PySide6.QtWebChannel import QWebChannel
 from PySide6.QtWebEngineCore import QWebEnginePage, QWebEngineProfile, QWebEngineSettings
 from PySide6.QtWebEngineWidgets import QWebEngineView
 from PySide6.QtWidgets import (QApplication, QComboBox, QDialog, QLabel, QLineEdit, QMainWindow,
-                               QMenu, QSizePolicy, QSpinBox, QToolBar, QWidget)
+                               QMenu, QMessageBox, QSizePolicy, QSpinBox, QToolBar, QWidget)
 
 from squawk import USER_AGENT, __version__
 from squawk.backoff import Backoff, quota_interval
@@ -144,6 +144,7 @@ class Page(QWebEnginePage):
         text = f"{Path(source).name or source}:{line}: {message}"
         if level == QWebEnginePage.JavaScriptConsoleMessageLevel.ErrorMessageLevel:
             self.js_errors.append(text)
+            del self.js_errors[:-100]  # only the tests read them; a kiosk runs for weeks
             log.error("JS %s", text)
         else:
             log.debug("JS %s", text)
@@ -541,8 +542,20 @@ class MainWindow(QMainWindow):
         m.addAction(self.ow_action)
         m.addAction("Settings…", self._open_settings)
         m.addSeparator()
-        m.addAction("Leave round screen mode", self._leave_round)
+        m.addAction("Leave round screen mode", self._confirm_leave_round)
         m.popup(self.mapToGlobal(QPoint((self.width() - m.sizeHint().width()) // 2, 70)))
+
+    def _confirm_leave_round(self):
+        """On a round display the toolbar's Settings lands outside the circle: no way back by touch."""
+        box = QMessageBox(QMessageBox.NoIcon, "Squawk", "Leave round screen mode?", parent=self)
+        box.setInformativeText("On a round display most of the toolbar, Settings included, is then "
+                               "outside the visible area, with no way back by touch.")
+        leave = box.addButton("Leave", QMessageBox.AcceptRole)
+        box.setDefaultButton(box.addButton("Stay", QMessageBox.RejectRole))
+        overlay_style(box, px=18)
+        box.exec()
+        if box.clickedButton() is leave:
+            self._leave_round()
 
     def _leave_round(self):
         self.settings.round_screen = False
@@ -707,7 +720,9 @@ class MainWindow(QMainWindow):
 
     def _on_route(self, hex_, cs, route, err):
         if err is None:
-            self.route_cache[cs] = (time.monotonic(), route)
+            now = time.monotonic()  # drop expired routes, or Overwatch on a kiosk keeps every one
+            self.route_cache = {c: v for c, v in self.route_cache.items() if now - v[0] < self.ROUTE_TTL_S}
+            self.route_cache[cs] = (now, route)
         self._send_route(hex_, route, err.message if err else None, self.known.get(hex_) or {})
 
     def _send_route(self, hex_, route, error, a):

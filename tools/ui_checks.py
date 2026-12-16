@@ -568,8 +568,20 @@ if mode == "interaction":
         w.settings.adsblol_key = ""
         w.settings.keyring = kr
     at(65.2, settings_keep_poller)
-    at(65.6, lambda: settings_check(720, "desktop"))  # last: it waits for each tab's animation (~1.2 s)
-    END = 68
+
+    # Text selected in the details (e.g. to copy the hex) must survive the panel's 1 s refresh.
+    at(65.3, lambda: js("""const d = App._debug(), b = d.map.getBounds();
+                           const e = [...d.store.values()].find((e) => !e.d.on_ground && b.contains([e.d.lat, e.d.lon]));
+                           App.select(e.d.hex); return e.d.hex;""", lambda _: None))
+    at(65.9, lambda: js("""const td = [...document.querySelectorAll('#p-fields td')]
+                             .find((t) => /^[0-9A-F]{6}$/.test(t.textContent));
+                           getSelection().selectAllChildren(td); return getSelection().toString();""",
+                        lambda t: ctx.update(copied=t)))
+    at(67.4, lambda: js("const t = getSelection().toString(); getSelection().removeAllRanges(); App.deselect(); return t;",
+                        lambda t: check("text selected in the details survives the 1 s refresh (copying the hex)",
+                                        ctx.get("copied") and t == ctx["copied"], (ctx.get("copied"), t))))
+    at(67.5, lambda: settings_check(720, "desktop"))  # last: it waits for each tab's animation (~1.2 s)
+    END = 70
 
 # ------------------------------------------------------------------ round screen (720×720)
 elif mode == "round":
@@ -705,7 +717,55 @@ elif mode == "round":
     at(26.7, lambda: w.ow_action.setChecked(False))
     at(26.9, lambda: round_js(lambda s: check("round: ◎ shown with Overwatch off, inside the circle",
                                               s["pinbtn"] is not None and inside(s, "pinbtn", "zoom"), s)))
+
+    def touch_scroll():
+        """A finger drag scrolls a Settings tab (QScroller), as on the Pi's touch screen."""
+        from PySide6.QtCore import QPoint
+
+        from squawk.dialog import SettingsDialog
+        timer.stop()  # the waits below must not run later steps
+        side = int(min(w.width(), w.height()) / 1.5)
+        dlg = SettingsDialog(w.settings, w)
+        dlg.resize(side, side)
+        dlg.show()
+        dlg.tabs.setCurrentIndex(1)  # Overwatch: taller than the dialog
+        QTest.qWait(400)
+        sc = dlg.tabs.widget(1)
+        vp, bar, dev = sc.viewport(), sc.verticalScrollBar(), QTest.createTouchDevice()
+        p = QPoint(vp.width() - 40, vp.height() - 30)
+        QTest.touchEvent(vp, dev).press(0, p, vp)
+        for i in range(1, 16):
+            QTest.qWait(16)
+            QTest.touchEvent(vp, dev).move(0, p - QPoint(0, 14 * i), vp)
+        QTest.touchEvent(vp, dev).release(0, p - QPoint(0, 210), vp)
+        QTest.qWait(800)
+        check("round: a finger drag scrolls the Settings tab", bar.maximum() > 0 and bar.value() > 0,
+              (bar.value(), bar.maximum()))
+        dlg.close()
+        timer.start()
+
+    def confirm_leave():
+        """Leave round screen mode asks first (on a round display there's no way back by touch)."""
+        seen = {}
+
+        def answer():
+            box = app.activeModalWidget()
+            if box:
+                g, c = box.geometry(), w.mapToGlobal(w.rect().center())
+                seen["far"] = max(((x - c.x()) ** 2 + (y - c.y()) ** 2) ** 0.5
+                                  for x in (g.left(), g.right()) for y in (g.top(), g.bottom()))
+                seen["buttons"] = [b.text() for b in box.buttons()]
+                box.grab().save(f"{SHOTS}/r7-leave.png")
+                next(b for b in box.buttons() if b.text() == "Stay").click()
+        timer.stop()
+        QTimer.singleShot(300, answer)
+        w._confirm_leave_round()
+        timer.start()
+        check("round: Leave round screen mode asks first, inside the circle; Stay keeps the mode",
+              w.settings.round_screen and seen.get("far", 999) <= 360 and "Leave" in seen.get("buttons", []), seen)
+    at(26.92, touch_scroll)
     at(26.95, lambda: settings_check(int(min(w.width(), w.height()) / 1.5), "round"))  # as _open_settings
+    at(26.97, confirm_leave)
     at(27, lambda: w._leave_round())
     at(28, lambda: round_js(lambda s: check("leaving round mode brings the toolbar back",
                                               w.toolbar.isVisible() and not s["round"], s)))

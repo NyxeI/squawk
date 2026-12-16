@@ -156,9 +156,9 @@ Im Rundmodus ersetzt die Taste **☰** oben die Symbolleiste. Das Menü enthält
 *Radar view*, *Overwatch*, *Settings* und *Leave round screen mode*. Die Details stehen im unteren
 Drittel und lassen sich durch Wischen verschieben. Suchfeld und *Refresh* gibt es hier nicht.
 
-> **Achtung:** *Leave round screen mode* auf einem runden Display nicht antippen. Die
-> Symbolleiste liegt dann größtenteils außerhalb des sichtbaren Bereichs, auch *Settings*. Wie du
-> zurückkommst, steht unter [Hilfe bei Problemen](#hilfe-bei-problemen).
+> **Achtung:** *Leave round screen mode* fragt vorher nach. Auf einem runden Display *Stay*
+> wählen: Die Symbolleiste liegt sonst größtenteils außerhalb des sichtbaren Bereichs, auch
+> *Settings*. Wie du zurückkommst, steht unter [Hilfe bei Problemen](#hilfe-bei-problemen).
 
 ### Einstellungen (*Settings*)
 

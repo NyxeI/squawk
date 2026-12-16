@@ -12,8 +12,8 @@ from PySide6.QtCore import (QEasingCurve, QParallelAnimationGroup, QPoint, QProp
 from PySide6.QtGui import QFontDatabase, QIcon
 from PySide6.QtWidgets import (QAbstractSpinBox, QCheckBox, QComboBox, QDialog, QDialogButtonBox,
                                QDoubleSpinBox, QFormLayout, QFrame, QGraphicsOpacityEffect,
-                               QGridLayout, QLabel, QLineEdit, QScrollArea, QSizePolicy, QSpinBox,
-                               QTabBar, QTabWidget, QVBoxLayout, QWidget)
+                               QGridLayout, QLabel, QLineEdit, QScrollArea, QScroller, QSizePolicy,
+                               QSpinBox, QTabBar, QTabWidget, QVBoxLayout, QWidget)
 
 from squawk.settings import OW_MAX_INNER, Settings
 from squawk.sources.base import validate_proxy
@@ -176,6 +176,7 @@ class SettingsDialog(QDialog):
             scroll = QScrollArea(widgetResizable=True, frameShape=QFrame.NoFrame)
             scroll.setHorizontalScrollBarPolicy(Qt.ScrollBarAlwaysOff)
             scroll.setWidget(body)
+            QScroller.grabGesture(scroll.viewport(), QScroller.TouchGesture)  # drag to scroll on touch screens
             self.tabs.addTab(scroll, title)
             return form
 

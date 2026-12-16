@@ -154,8 +154,8 @@ In round screen mode the **☰** button at the top replaces the toolbar. The men
 *Radar view*, *Overwatch*, *Settings* and *Leave round screen mode*. The details are in the bottom
 third and scroll by swiping. There is no search box and no *Refresh* here.
 
-> **Caution:** don't tap *Leave round screen mode* on a round display. Most of the toolbar is then
-> outside the visible area, including *Settings*. How to get back is described under
+> **Caution:** *Leave round screen mode* asks first. On a round display, choose *Stay*: most of the
+> toolbar is then outside the visible area, including *Settings*. How to get back is described under
 > [Troubleshooting](#troubleshooting).
 
 ### Settings

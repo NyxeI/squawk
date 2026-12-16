@@ -269,7 +269,7 @@ const App = (() => {
         }
       }
     }
-    if (selected && store.has(selected)) { drawTrail(); showDetails(); }
+    if (selected && store.has(selected)) { drawTrail(); if (!copying()) showDetails(); }
     overwatchStep();
     Scope.redraw();
     if (bridge) bridge.stats(store.size);
@@ -281,8 +281,11 @@ const App = (() => {
       const stale = now - e.lastSeen > staleMs();
       if (stale !== e.el.classList.contains("stale")) e.el.classList.toggle("stale", stale);
     }
-    if (selected) showDetails();
+    if (selected && !copying()) showDetails();
   }
+
+  // Text selected in the details (to copy the hex, registration, …): the refresh would replace it.
+  const copying = () => { const s = getSelection(); return !s.isCollapsed && $("panel").contains(s.anchorNode); };
 
   // ------------------------------------------------------------ selection / details
   function select(hex, byOverwatch) {
