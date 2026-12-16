@@ -1,6 +1,6 @@
 # Squawk — project status
 
-Last updated: **2026-12-16** (transparent radar background on branch `see-through-radar`, from `review-fixes`; review fixes on branch `review-fixes`, not merged; before that 2026-12-09, release v0.8.0: details as a bottom bar laid out like a flight strip, zoomed-out world sample from OpenSky, pin centring keeps the zoom, opaque Settings dropdowns, × closes the details with Overwatch on; before that release v0.7.3: a changed Tracking zoom ends the user's zoom; before that release v0.7.2: Overwatch keeps the user's zoom, subtle animations, route lookup for aircraft missing from the last poll, README intro + screenshots; before that release v0.7.1: Settings window rebuilt as tabs; before that release v0.7.0: round screen, Pi support, Overwatch Centred + ◎ ⌖ buttons, grayscale controls; its last parts were the review fixes: ⌖ keeps a tapped pick, round-screen Centred/overlay fixes, menu font, history cache, page crash reload, dead code removed; before that UI polish: one overlay style incl. Settings window, dark radar chrome, round key figures; Overwatch *Centred* option; before that ◎ centre-on-pin button, shown only with Overwatch off; before that icon direction without track + Overwatch follows a tapped aircraft, commit 52a053c; round-screen mode + standby re-centring, commit d29ad28; Raspberry Pi OS bullseye support, commit 27b1efe; release v0.6.1: Overwatch inner circles + triggers; before that v0.6.0: Overwatch mode and regional squawk meanings; before that v0.5.0, hover explanations in the details panel; the 3D work is stashed as `stash@{0}` "view-3d wip 2", restore with `git switch view-3d && git stash pop`). Before that: 2026-12-03, fifth session (details panel, altitude trail, photos; release v0.4.0). Version **0.8.0**, public remote
+Last updated: **2026-12-16** (merged into `main` and pushed: transparent radar background, review fixes, map tiles after an outage; not released yet; before that 2026-12-09, release v0.8.0: details as a bottom bar laid out like a flight strip, zoomed-out world sample from OpenSky, pin centring keeps the zoom, opaque Settings dropdowns, × closes the details with Overwatch on; before that release v0.7.3: a changed Tracking zoom ends the user's zoom; before that release v0.7.2: Overwatch keeps the user's zoom, subtle animations, route lookup for aircraft missing from the last poll, README intro + screenshots; before that release v0.7.1: Settings window rebuilt as tabs; before that release v0.7.0: round screen, Pi support, Overwatch Centred + ◎ ⌖ buttons, grayscale controls; its last parts were the review fixes: ⌖ keeps a tapped pick, round-screen Centred/overlay fixes, menu font, history cache, page crash reload, dead code removed; before that UI polish: one overlay style incl. Settings window, dark radar chrome, round key figures; Overwatch *Centred* option; before that ◎ centre-on-pin button, shown only with Overwatch off; before that icon direction without track + Overwatch follows a tapped aircraft, commit 52a053c; round-screen mode + standby re-centring, commit d29ad28; Raspberry Pi OS bullseye support, commit 27b1efe; release v0.6.1: Overwatch inner circles + triggers; before that v0.6.0: Overwatch mode and regional squawk meanings; before that v0.5.0, hover explanations in the details panel; the 3D work is stashed as `stash@{0}` "view-3d wip 2", restore with `git switch view-3d && git stash pop`). Before that: 2026-12-03, fifth session (details panel, altitude trail, photos; release v0.4.0). Version **0.8.0**, public remote
 https://github.com/NyxeI/squawk. Releases: **v0.1** (MVP + flight routes) and **v0.2.0**
 (privacy & hardening, merged from branch `hardening`), **v0.3.0** (radar view, Windows support), **v0.3.1** (`squawk://` exact-path rule, found by Windows CI),
 **v0.4.0** (more aircraft details, altitude-coloured trail, optional photos), **v0.5.0** (field explanations on hover, recent trace + smoothed trail), **v0.6.0** (Overwatch, squawk meanings per region), **v0.6.1** (Overwatch inner circles + triggers), **v0.7.0** (round screen, Raspberry Pi OS bullseye, Overwatch Centred and ◎ ⌖ buttons, grayscale controls, review fixes), **v0.7.1** (Settings window in tabs), **v0.7.2** (Overwatch keeps the user's zoom, subtle animations, route lookup fix), **v0.7.3** (a changed Tracking zoom ends the user's zoom), **v0.8.0** (details as a bottom bar / flight strip, zoomed-out world sample, pin centring keeps the zoom, opaque dropdowns, × with Overwatch).
@@ -31,7 +31,7 @@ started. The user has run the app and said it "looks good already".
 | **Windows support** next to Linux: `install.ps1`, Start menu `.ico`, taskbar ID, no chmod on Windows, `SQUAWK_PROFILE_DIR`, Windows-path refusal in `squawk://`, `.gitattributes`, CI matrix Linux + Windows, README platform table | done 2026-12-03, released in v0.3.0, **not yet run on Windows** |
 | **Privacy & hardening** (branch `hardening`): blurred area queries, UA without URL, proxy (fail closed), no cookies/storage/permissions, `squawk://` page without file access, CSP, HTTPS-only/no redirects/20 MB cap, input caps, keyring secrets, remember-position toggle, SECURITY.md | done 2026-12-03, released in v0.2.0 |
 
-## Transparent radar background (2026-12-16, branch `see-through-radar` from `review-fixes`, not merged)
+## Transparent radar background (2026-12-16, branch `see-through-radar`, merged into `main` 2026-12-16)
 
 - User wish: the radar view see-through like kitty on Hyprland/HyDE, UI solid. Decided: a third
   radar background *Transparent (coastlines only)*, fully clear (no tint, no opacity setting),
@@ -53,7 +53,7 @@ started. The user has run the app and said it "looks good already".
   kitty changes too, barely visible (measured). User's fix, outside the repo: a window rule in
   `~/.config/hypr/hyprland.lua`, `match = { class = "squawk" }, opacity = "0.80 override 0.80 override"`.
 
-## Review fixes (2026-12-16, branch `review-fixes` from `tiles-after-outage`, not merged)
+## Review fixes (2026-12-16, branch `review-fixes`, merged into `main` 2026-12-16)
 
 User asked for a review (code quality and features), then picked all four fix groups and smooth
 movement (as a setting, off by default; branch `smooth-movement`, see below). One commit per group:
@@ -82,7 +82,7 @@ movement (as a setting, off by default; branch `smooth-movement`, see below). On
   `feature/overwatch` merged; `view-3d` stashes), filters, follow mode, aircraft list, ETA,
   dashed trail gaps, packaging.
 
-## Map tiles after an outage (2026-12-14, branch `tiles-after-outage`, not merged)
+## Map tiles after an outage (2026-12-14, branch `tiles-after-outage`, merged into `main` 2026-12-16)
 
 - Leaflet never asks again for a tile that failed, so after a start without network the planes came
   back on a blank map until someone moved it. `tiles.on("tileerror")` now sets `tilesFailed`, and
