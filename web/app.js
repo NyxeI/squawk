@@ -17,6 +17,7 @@ const App = (() => {
 
   let map = null, bridge = null, layer = null, trailLayer = null, routeLayer = null, tiles = null;
   let tilesFailed = false;
+  let prefix = "";  // map credit prefix; the widget leaves it out (no room)
   let owLayer = null;
   let trailCount = 0;  // points in the drawn trail, for tests
   let selected = null, lastSuccess = 0, debounce = null;
@@ -78,7 +79,8 @@ const App = (() => {
     tiles.on("tileerror", () => { tilesFailed = true; });
     Object.assign(disp, cfg.display || {});
     if (!blackScope()) tiles.addTo(map);
-    map.attributionControl.setPrefix(`Squawk ${esc(cfg.version)} · Leaflet`);
+    prefix = `Squawk ${esc(cfg.version)} · Leaflet`;
+    map.attributionControl.setPrefix(prefix);
     layer = L.layerGroup().addTo(map);
     trailLayer = L.layerGroup().addTo(map);
     routeLayer = L.layerGroup().addTo(map);
@@ -116,7 +118,7 @@ const App = (() => {
     document.addEventListener("keydown", (e) => { if (e.key === "Escape") closeDetails(); });
     $("panel-close").addEventListener("click", () => closeDetails());
     $("round-menu").addEventListener("click", () => { if (bridge) bridge.showMenu(); });
-    map.on("resize", () => { if (ow.standby || ow.centered) overwatchStep(); });  // e.g. toolbar hidden: refit
+    map.on("resize", () => { if (ow.standby || ow.centered || disp.widget) overwatchStep(); });  // e.g. toolbar hidden: refit
     initTips();
     $("panel-toggle").addEventListener("click", () => {
       const p = $("panel");
@@ -828,6 +830,30 @@ const App = (() => {
     if (map.latLngToContainerPoint(c).distanceTo(map.getSize().divideBy(2)) > 2) map.panTo(c);
   }
 
+  // Desktop widget (Python moves the page into a small window): the whole watch circle fills it,
+  // pin in the middle, at a fractional zoom. The map never moves: Python's window takes the clicks.
+  let widgetOn = false;
+  function fitCircle() {
+    if (!ow.pin) return;
+    const pad = L.point(8, 8);  // keeps the dashed watch circle inside the window's edge
+    const z = map.getBoundsZoom(L.latLng(ow.pin).toBounds(2 * ow.radius_nm * NM), false, pad);
+    if (Math.abs(map.getZoom() - z) > 1e-6 || map.latLngToContainerPoint(ow.pin).distanceTo(map.getSize().divideBy(2)) > 1)
+      map.setView(ow.pin, z, {animate: false});
+  }
+  function setWidget(on) {
+    if (on === widgetOn) return;
+    widgetOn = on;
+    map.options.zoomSnap = on ? 0 : 1;
+    for (const h of ["dragging", "touchZoom", "scrollWheelZoom", "doubleClickZoom", "boxZoom", "keyboard"])
+      map[h][on ? "disable" : "enable"]();
+    map.attributionControl.setPrefix(on ? false : prefix);
+    if (on) return fitCircle();
+    // back in the full window: whole zoom levels, and Overwatch locks on (and zooms) afresh
+    map.setView(map.getCenter(), Math.round(map.getZoom()), {animate: false});
+    ow.userZoom = false;
+    ow.target = null;
+  }
+
   function setOverwatch(cfg) {
     // Centred is left out: it changes only the view, so the target and a tapped pick stay
     const key = (o) => JSON.stringify([o.pin, o.radius_nm, o.on, o.circles, o.triggers]);
@@ -912,23 +938,25 @@ const App = (() => {
       b.textContent = head;
       st.replaceChildren(b, ["", ...rest, ...extra].join("\n"));
     };
+    const still = ow.centered || disp.widget;  // the view doesn't follow the target
+    const fit = disp.widget ? fitCircle : fitPin;
     if (best) {
       const pos = [best.d.lat, best.d.lon];
       if (best.d.hex !== ow.target) {  // lock on
         ow.target = best.d.hex;
         ow.standby = false;
-        if (!ow.centered) { const z = owZoomTo(ow.zoom); map.setView(viewCentre(pos, z), z); }
+        if (!still) { const z = owZoomTo(ow.zoom); map.setView(viewCentre(pos, z), z); }
         select(best.d.hex, true);
         if (bestWhy) toast(`Overwatch: ${label(best.d)} ${bestWhy}`);
-      } else if (!ow.centered) map.panTo(viewCentre(pos));
-      if (ow.centered) fitPin();
+      } else if (!still) map.panTo(viewCentre(pos));
+      if (still) fit();
       lines(`${best === mine ? "Following your pick" : "Tracking"} ${label(best.d)}`,
             `${fmt(dist(best) / NM, 1)} nm from pin · ${owAlt(best.d)}`);
     } else {
       if (ow.target && ow.target === selected) deselect();
       ow.target = null;
       ow.standby = true;
-      fitPin();  // standby
+      fit();  // standby
       lines(`Standby, watching ${ow.radius_nm} nm`);
     }
     st.hidden = false;
@@ -979,6 +1007,7 @@ const App = (() => {
     cl.toggle("bg-clear", black && disp.background === "transparent");
     cl.toggle("bg-dark", radar && !black);
     cl.toggle("round", !!disp.round);
+    cl.toggle("widget", !!disp.widget);  // the desktop widget (squawk/widget.py)
     // Settings → Display → Details panel: a bottom bar instead of the side panel (round has its band)
     cl.toggle("bar", !disp.round && (disp.details === "bar" || disp.details === "float"));
     cl.toggle("bar-float", !disp.round && disp.details === "float");
@@ -995,7 +1024,8 @@ const App = (() => {
       e.el.classList.toggle("stale", Date.now() - e.lastSeen > staleMs());
     }
     if (selected) { drawTrail(); drawRoute(); $("alt-legend").hidden = radar; }
-    if (owLayer) setOverwatch({});  // recolour the pin
+    setWidget(!!disp.widget);
+    if (owLayer) setOverwatch({});  // recolour the pin; refits the widget's circle
     Scope.redraw();
   }
 

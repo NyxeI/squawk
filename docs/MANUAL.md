@@ -130,6 +130,23 @@ Once a pin is set, another button appears below the zoom buttons:
 | Dot in a dashed circle | Overwatch off | centre the map on the pin |
 | Circle in a frame | Overwatch on | the map stays on the pin instead of following the aircraft |
 
+### Desktop widget
+
+The toolbar's *Widget* button shrinks Squawk to a small window in the bottom-right corner of the
+screen (it needs a pin). It shows the whole watch circle with the pin in the middle, in the same look
+as the app (map or radar view); the map doesn't move or zoom. The aircraft Overwatch tracks is highlighted with its path and route.
+
+- **Move it:** drag it with the mouse.
+- **Menu:** right-click it: *Only on alerts*, *Open full window* (back to the normal window),
+  *Quit*.
+- **Only on alerts** (`Ctrl+M`): the widget waits as a small headset icon at the right edge of the
+  screen. It pops up while an aircraft ticked under *Track first* (e.g. military or an emergency)
+  is inside the circle, and becomes the icon again 5 s after it has left. Click the icon, then
+  press `Ctrl+M` to show the widget all the time.
+- Squawk starts the way you left it: as a widget or as the normal window.
+- On Linux with Wayland (e.g. Hyprland), the desktop decides where windows go: without a window
+  rule the widget appears in the middle of the screen, with a frame. The README has the rule.
+
 ## Menus
 
 ### Toolbar and status bar
@@ -141,6 +158,7 @@ Once a pin is set, another button appears below the zoom buttons:
 | Search box | search for an aircraft |
 | *Radar view* | radar view on/off |
 | *Overwatch* | Overwatch on/off |
+| *Widget* | Squawk as a small window in the screen corner ([Desktop widget](#desktop-widget)) |
 | *Settings* | settings |
 
 The status bar at the bottom shows the number of aircraft, the data source, the last update and, if
@@ -184,6 +202,8 @@ third and scroll by swiping. There is no search box and no *Refresh* here.
 | *Track first* | priority for *Military*, *Fast jet* (fighters and other high-performance aircraft), *Supersonic*, *Emergency* |
 | *Inner circles* | up to four smaller circles around the pin with a name and diameter. Aircraft inside are listed by name. *Priority* = tracked before everything else. Clear the name to remove the circle |
 | *Clear the pin* | delete the pin |
+| *Widget size* | diameter of the desktop widget in pixels (default 320) |
+| *Widget shows* | *Always*, or *Only for Track first aircraft* (the headset icon in between; `Ctrl+M`) |
 
 **API keys:** optional. Free keys for adsb.lol and OpenSky raise the number of requests allowed.
 

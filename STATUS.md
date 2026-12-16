@@ -1,6 +1,6 @@
 # Squawk — project status
 
-Last updated: **2026-12-16** (merged into `main` and pushed: transparent radar background, review fixes, map tiles after an outage; not released yet; before that 2026-12-09, release v0.8.0: details as a bottom bar laid out like a flight strip, zoomed-out world sample from OpenSky, pin centring keeps the zoom, opaque Settings dropdowns, × closes the details with Overwatch on; before that release v0.7.3: a changed Tracking zoom ends the user's zoom; before that release v0.7.2: Overwatch keeps the user's zoom, subtle animations, route lookup for aircraft missing from the last poll, README intro + screenshots; before that release v0.7.1: Settings window rebuilt as tabs; before that release v0.7.0: round screen, Pi support, Overwatch Centred + ◎ ⌖ buttons, grayscale controls; its last parts were the review fixes: ⌖ keeps a tapped pick, round-screen Centred/overlay fixes, menu font, history cache, page crash reload, dead code removed; before that UI polish: one overlay style incl. Settings window, dark radar chrome, round key figures; Overwatch *Centred* option; before that ◎ centre-on-pin button, shown only with Overwatch off; before that icon direction without track + Overwatch follows a tapped aircraft, commit 52a053c; round-screen mode + standby re-centring, commit d29ad28; Raspberry Pi OS bullseye support, commit 27b1efe; release v0.6.1: Overwatch inner circles + triggers; before that v0.6.0: Overwatch mode and regional squawk meanings; before that v0.5.0, hover explanations in the details panel; the 3D work is stashed as `stash@{0}` "view-3d wip 2", restore with `git switch view-3d && git stash pop`). Before that: 2026-12-03, fifth session (details panel, altitude trail, photos; release v0.4.0). Version **0.8.0**, public remote
+Last updated: **2026-12-16** (branch `desktop-widget`, not merged: the desktop widget, see below; before that, merged into `main` and pushed: transparent radar background, review fixes, map tiles after an outage; not released yet; before that 2026-12-09, release v0.8.0: details as a bottom bar laid out like a flight strip, zoomed-out world sample from OpenSky, pin centring keeps the zoom, opaque Settings dropdowns, × closes the details with Overwatch on; before that release v0.7.3: a changed Tracking zoom ends the user's zoom; before that release v0.7.2: Overwatch keeps the user's zoom, subtle animations, route lookup for aircraft missing from the last poll, README intro + screenshots; before that release v0.7.1: Settings window rebuilt as tabs; before that release v0.7.0: round screen, Pi support, Overwatch Centred + ◎ ⌖ buttons, grayscale controls; its last parts were the review fixes: ⌖ keeps a tapped pick, round-screen Centred/overlay fixes, menu font, history cache, page crash reload, dead code removed; before that UI polish: one overlay style incl. Settings window, dark radar chrome, round key figures; Overwatch *Centred* option; before that ◎ centre-on-pin button, shown only with Overwatch off; before that icon direction without track + Overwatch follows a tapped aircraft, commit 52a053c; round-screen mode + standby re-centring, commit d29ad28; Raspberry Pi OS bullseye support, commit 27b1efe; release v0.6.1: Overwatch inner circles + triggers; before that v0.6.0: Overwatch mode and regional squawk meanings; before that v0.5.0, hover explanations in the details panel; the 3D work is stashed as `stash@{0}` "view-3d wip 2", restore with `git switch view-3d && git stash pop`). Before that: 2026-12-03, fifth session (details panel, altitude trail, photos; release v0.4.0). Version **0.8.0**, public remote
 https://github.com/NyxeI/squawk. Releases: **v0.1** (MVP + flight routes) and **v0.2.0**
 (privacy & hardening, merged from branch `hardening`), **v0.3.0** (radar view, Windows support), **v0.3.1** (`squawk://` exact-path rule, found by Windows CI),
 **v0.4.0** (more aircraft details, altitude-coloured trail, optional photos), **v0.5.0** (field explanations on hover, recent trace + smoothed trail), **v0.6.0** (Overwatch, squawk meanings per region), **v0.6.1** (Overwatch inner circles + triggers), **v0.7.0** (round screen, Raspberry Pi OS bullseye, Overwatch Centred and ◎ ⌖ buttons, grayscale controls, review fixes), **v0.7.1** (Settings window in tabs), **v0.7.2** (Overwatch keeps the user's zoom, subtle animations, route lookup fix), **v0.7.3** (a changed Tracking zoom ends the user's zoom), **v0.8.0** (details as a bottom bar / flight strip, zoomed-out world sample, pin centring keeps the zoom, opaque dropdowns, × with Overwatch).
@@ -30,6 +30,53 @@ started. The user has run the app and said it "looks good already".
 | Details panel restyled after user feedback ("less AI generated"): flat black, white text, bundled JetBrains Mono (OFL), same in both looks | done 2026-12-03, released in v0.3.0 |
 | **Windows support** next to Linux: `install.ps1`, Start menu `.ico`, taskbar ID, no chmod on Windows, `SQUAWK_PROFILE_DIR`, Windows-path refusal in `squawk://`, `.gitattributes`, CI matrix Linux + Windows, README platform table | done 2026-12-03, released in v0.3.0, **not yet run on Windows** |
 | **Privacy & hardening** (branch `hardening`): blurred area queries, UA without URL, proxy (fail closed), no cookies/storage/permissions, `squawk://` page without file access, CSP, HTTPS-only/no redirects/20 MB cap, input caps, keyring secrets, remember-position toggle, SECURITY.md | done 2026-12-03, released in v0.2.0 |
+
+## Desktop widget (2026-12-16, branch `desktop-widget`, worktree `.claude/worktrees/desktop-widget`)
+
+- User wish: Squawk as a desktop toy, a small window in the screen corner showing exactly
+  the Overwatch watch circle; always on, or passive (pops up for military / emergencies). Interview
+  decisions: one app that switches modes (one poller, no extra requests); Settings option +
+  **Ctrl+M** for passive ↔ always; passive = a small **headset icon** (ATC theme) at the right
+  edge, vertically centred; pop-up on Overwatch's *Track first* triggers inside the circle,
+  **hidden 5 s after** the last one leaves; adjustable diameter (160–800 px, 320); the view
+  **never moves or zooms** (target highlighted with trail + route line, no details, status or
+  toasts: "only look nice"); same look as the app; widget bottom-right 20 px from the edges.
+  First built round (CSS `clip-path` + `setMask`); after seeing it, the user switched to a
+  **square** window ("shown as a square anyway"): the watch circle still fills it edge to edge,
+  map solid, radar on any background as in the full app. The headset icon stays round.
+- Code: `squawk/widget.py` (`Floating` → `WidgetWindow`, `IconWindow`; `squawk/icons/headset.svg`
+  hand-drawn), `MainWindow.set_widget_mode()` / `_show_widget_or_icon()` / `_widget_menu()` /
+  `start()`, `widget_alerts()` (Python copy of `OW_TRIGGERS`, so it works while the page is
+  hidden), `widget/*` settings, two rows in Settings → Overwatch, toolbar *Widget*, right-click
+  menu *Only on alerts* / *Open full window* / *Quit*. Page: `body.widget`, `setWidget()`,
+  `fitCircle()` (`zoomSnap` 0, interaction off, credit without prefix). While a passive widget is
+  hidden, `_on_selected` skips route/photo/history lookups.
+- Spike first (on the user's Hyprland 0.57.2): moving the live `QWebEngineView` into a new frameless
+  translucent window and back works (both looks, transparent radar too); Hyprland floats the
+  fixed-size window by itself; `startSystemMove()` drags it. Found on the way: an app-wide event
+  filter segfaults PySide 6.12 (now on the view's focus proxy); the first fit was swallowed by the
+  lock-on zoom animation (display flag now goes first); leaving didn't reset `disp.widget` (the
+  key is now always sent).
+- Hyprland: tested with runtime rules (`hyprctl eval`) first: float, pin, no initial focus,
+  `move` bottom-right / right edge. Static rules apply again on every pop-up (each Qt `show()`
+  maps a new toplevel). Then, on the user's OK, added to `~/.config/hypr/hyprland.lua` after
+  `squawk_constant_opacity`: widget opacity 1.0 (map solid), the user's normal frame/shadow/blur
+  (blurred desktop behind the transparent radar, as in the full app); the icon without frame,
+  shadow and blur. The square version under these saved rules was not looked at on the desktop
+  (offscreen checks only). README has the generic rule.
+- Checks: pytest 113 (+2: `widget_alerts`, widget settings round trip); new `ui_checks widget`
+  (12 checks: refused without a pin, page in the 320 px window, only the map,
+  whole watch circle fitted and centred, tracks with trail, right-click menu without placing a
+  pin, view still across polls, Ctrl+M → icon, trigger pops it up and tracks it, icon again
+  ~5 s later, always-on again, full window restored) passes on Python 3.14/Qt 6.12 and on
+  Python 3.9/PySide6 6.7.3; `round`, `radar` pass; `interaction` passes, apart from the two known
+  flaky Overwatch checks (one run each); ruff clean. In CI the `widget` mode runs with `round` and
+  `security`. On the real desktop with `--mock`: widget in the corner, icon at the edge, pop-up at a
+  passing mock military aircraft and back to the icon ~5 s after it left.
+- Not checked: X11, Windows (CI offscreen only), the Pi. Positions are remembered only on
+  X11/Windows.
+- Left out: global hotkey (Wayland has none for apps), clicks on aircraft in the widget, details in
+  the widget, sound or desktop notifications, a key for full ↔ widget.
 
 ## Transparent radar background (2026-12-16, branch `see-through-radar`, merged into `main` 2026-12-16)
 

@@ -334,6 +334,44 @@ class Settings:
                 "centered": self.overwatch_centered,
                 "circles": circles, "triggers": self.overwatch_triggers}
 
+    # ------------------------------------------------------------ desktop widget
+    # The watch circle as a small round window; passive = a headset icon until an Overwatch
+    # trigger is inside the circle.
+    @property
+    def widget_on(self) -> bool:
+        return self.q.value("widget/on", False, bool)
+
+    @widget_on.setter
+    def widget_on(self, v: bool):
+        self.q.setValue("widget/on", bool(v))
+
+    @property
+    def widget_passive(self) -> bool:
+        return self.q.value("widget/passive", False, bool)
+
+    @widget_passive.setter
+    def widget_passive(self, v: bool):
+        self.q.setValue("widget/passive", bool(v))
+
+    @property
+    def widget_size(self) -> int:
+        return max(160, min(800, self._get("widget/size", 320, int)))
+
+    @widget_size.setter
+    def widget_size(self, v: int):
+        self.q.setValue("widget/size", max(160, min(800, int(v))))
+
+    def window_pos(self, key: str) -> tuple[int, int] | None:
+        """Where the user dragged the widget or icon ("widget", "icon"); X11 and Windows only."""
+        try:
+            x, y = (int(v) for v in str(self.q.value(f"widget/{key}_pos", "")).split(","))
+        except ValueError:
+            return None
+        return x, y
+
+    def set_window_pos(self, key: str, x: int, y: int):
+        self.q.setValue(f"widget/{key}_pos", f"{int(x)},{int(y)}")
+
     # ------------------------------------------------------------ secrets
     # Stored in the system keyring when one is available; the INI then only keeps a marker
     # ("keyring/<key> = true"). The keyring is only asked for keys that carry the marker, so a

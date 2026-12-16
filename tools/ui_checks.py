@@ -4,7 +4,8 @@
 Usage (from the repo root):
   QT_QPA_PLATFORM=offscreen PYTHONPATH=. python tools/ui_checks.py MODE [SOURCE] SCREENSHOT_DIR
 MODE: interaction | outage (~100 s) | perf (2,000 aircraft) | perf-radar | radar (radar look)
-      | round (720×720 round screen, touch) | security | live SOURCE (real network)
+      | round (720×720 round screen, touch) | widget (desktop widget, passive pop-up)
+      | security | live SOURCE (real network)
       | readme (no checks: saves the README screenshots, e.g. to docs/screenshots)
 Keep your own settings and tile cache untouched with a throwaway profile:
   Linux and Windows: SQUAWK_PROFILE_DIR=DIR (settings, web profile and cache below DIR)
@@ -50,7 +51,7 @@ def check(name, cond, info=""):
 
 args = {"interaction": ["--mock"], "outage": ["--mock", "--mock-outage", "8:45"],
         "perf": ["--mock", "--mock-count", "2000"], "perf-radar": ["--mock", "--mock-count", "2000"],
-        "radar": ["--mock"], "round": ["--mock"], "security": ["--mock"], "live": [],
+        "radar": ["--mock"], "round": ["--mock"], "widget": ["--mock"], "security": ["--mock"], "live": [],
         "readme": ["--mock"]}[mode]
 w = MainWindow(parse_args(args))
 if mode == "interaction":
@@ -770,6 +771,104 @@ elif mode == "round":
     at(28, lambda: round_js(lambda s: check("leaving round mode brings the toolbar back",
                                               w.toolbar.isVisible() and not s["round"], s)))
     END = 28.5
+
+# ------------------------------------------------------------------ desktop widget
+elif mode == "widget":
+    from PySide6.QtCore import QPoint
+    ctx = {}
+    WIDGET_JS = """
+      const d = App._debug(), m = d.map, q = (s) => document.querySelector(s);
+      const shown = (s) => { const e = q(s); return !!e && e.offsetWidth > 0; };
+      const c = d.owLayer.getLayers()[0], b = c && c.getBounds();
+      const nw = b && m.latLngToContainerPoint(b.getNorthWest()), se = b && m.latLngToContainerPoint(b.getSouthEast());
+      return {widget: document.body.classList.contains('widget'), size: [m.getSize().x, m.getSize().y],
+              zoom: m.getZoom(), snap: m.options.zoomSnap, drag: m.dragging.enabled(),
+              centre: m.latLngToContainerPoint(d.ow.pin || [0, 0]).distanceTo(m.getSize().divideBy(2)),
+              circle: b ? [Math.round(se.x - nw.x), Math.round(se.y - nw.y)] : null,
+              target: d.ow.target, sel: App.stats().selected, trail: d.trailCount, pin: d.ow.pin,
+              panel: shown('#panel'), status: shown('#ow-status'), toast: shown('#toast'),
+              zoomButtons: shown('.leaflet-control-zoom'), attr: shown('.leaflet-control-attribution'),
+        };
+    """
+
+    def wjs(cb):
+        js(WIDGET_JS, cb)
+    at(4, lambda: w.set_widget_mode(True))  # no pin yet
+    at(4.3, lambda: state(lambda s: check("widget: refused without a pin, with a hint",
+                                          not w.in_widget and w.isVisible() and not w.settings.widget_on
+                                          and s["toast"] and "pin" in s["toast"], s["toast"])))
+
+    def widget_on():
+        a = next(a for a in w.known.values() if not a.get("on_ground") and not a.get("emergency"))
+        w.settings.overwatch_triggers = ["supersonic"]  # no mock aircraft is: nothing pops up by itself
+        w._on_overwatch_pinned(a["lat"], a["lon"])
+        ctx["template"] = dict(a)
+        w.set_widget_mode(True)
+    at(5, widget_on)
+    at(7.5, lambda: wjs(lambda s: (
+        ctx.update(view=(s["zoom"], s["centre"])),
+        check("widget: the page moved into the 320 px widget window, the full window is hidden",
+              w.in_widget and w.widget_win.isVisible() and not w.isVisible() and not w.icon_win.isVisible()
+              and w.webview.window() is w.widget_win and s["size"] == [320, 320]
+              and w.settings.widget_on and w.settings.overwatch_on, s["size"]),
+        check("widget: only the map (no panel, status, toast, zoom buttons; credit kept)",
+              s["widget"] and not (s["panel"] or s["status"] or s["toast"] or s["zoomButtons"]) and s["attr"], s),
+        check("widget: the whole watch circle fills the window, pin centred, map fixed",
+              s["centre"] < 1 and s["circle"] and all(300 <= v <= 320 for v in s["circle"])
+              and s["snap"] == 0 and not s["drag"], s),
+        check("widget: Overwatch tracks an aircraft (selected, trail)", s["target"] and s["sel"] == s["target"], s),
+        w.widget_win.grab().save(f"{SHOTS}/w1-widget.png"))))
+
+    def right_click():
+        timer.stop()
+        QTest.mouseClick(w.webview.focusProxy(), Qt.RightButton, Qt.NoModifier, QPoint(160, 160))
+        QTest.qWait(300)
+        menu = app.activePopupWidget()
+        names = [a.text() for a in menu.actions() if a.text()] if menu else None
+        if menu:
+            menu.close()
+        timer.start()
+        wjs(lambda s: check("widget: a right-click opens its menu, the page gets no click (no new pin)",
+                            names == ["Only on alerts", "Open full window", "Quit"] and s["pin"] == list(w.settings.overwatch_pin),
+                            (names, s["pin"])))
+    at(8, right_click)
+    at(13, lambda: wjs(lambda s: check("widget: the view stays put across polls (no following, no zoom)",
+                                       (s["zoom"], s["centre"]) == ctx["view"] or (abs(s["zoom"] - ctx["view"][0]) < 1e-9
+                                                                                  and s["centre"] < 1), (s["zoom"], ctx["view"]))))
+
+    def ctrl_m():
+        w.widget_win.activateWindow()
+        QTest.keyClick(w.widget_win, Qt.Key_M, Qt.ControlModifier)
+    at(13.5, ctrl_m)
+    at(14, lambda: (check("widget: Ctrl+M → passive: the headset icon instead of the widget",
+                          w.settings.widget_passive and w.icon_win.isVisible() and not w.widget_win.isVisible()),
+                    w.icon_win.grab().save(f"{SHOTS}/w2-icon.png")))
+
+    def supersonic():  # a trigger in the circle, as one poll; the next mock poll no longer has it
+        pin = w.settings.overwatch_pin
+        w._deliver([dict(ctx["template"], hex="f0000a", callsign="FAST1", lat=pin[0] + 0.02, lon=pin[1],
+                         mach=1.3, seen_s=0.0)])
+        # checked at once: the next mock poll (any moment now) no longer has it
+        check("widget: an Overwatch trigger in the circle pops the widget up",
+              w.widget_win.isVisible() and not w.icon_win.isVisible() and w.alerts == {"f0000a"}, w.alerts)
+    at(15, supersonic)
+    at(16, lambda: wjs(lambda s: (check("widget: the pop-up tracks the trigger aircraft",
+                                        s["target"] == "f0000a" and s["sel"] == "f0000a", s), w.widget_win.grab().save(f"{SHOTS}/w3-alert.png"))))
+    at(27, lambda: check("widget: back to the icon ~5 s after the trigger left",
+                         w.icon_win.isVisible() and not w.widget_win.isVisible() and not w.alerts,
+                         (w.alerts, w.hide_timer.isActive())))
+    at(27.5, lambda: w.passive_action.trigger())  # always on again
+    at(28, lambda: check("widget: always-on shows the widget again", w.widget_win.isVisible()
+                         and not w.icon_win.isVisible() and not w.settings.widget_passive))
+    at(28.5, lambda: w.set_widget_mode(False))
+    at(30, lambda: wjs(lambda s: (
+        check("widget: Open full window restores the full window and the map's controls",
+              w.isVisible() and w.toolbar.isVisible() and w.webview.window() is w
+              and not (w.widget_win.isVisible() or w.icon_win.isVisible()) and not w.settings.widget_on
+              and not s["widget"] and s["snap"] == 1 and s["drag"] and s["zoom"] == round(s["zoom"])
+              and s["zoomButtons"] and s["size"][0] > 1000, s),
+        shot("w4-full"))))
+    END = 30.5
 
 # ------------------------------------------------------------------ outage (8 s .. 45 s)
 elif mode == "outage":
