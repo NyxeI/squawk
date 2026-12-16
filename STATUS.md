@@ -1,6 +1,6 @@
 # Squawk — project status
 
-Last updated: **2026-12-09** (release v0.8.0: details as a bottom bar laid out like a flight strip, zoomed-out world sample from OpenSky, pin centring keeps the zoom, opaque Settings dropdowns, × closes the details with Overwatch on; before that release v0.7.3: a changed Tracking zoom ends the user's zoom; before that release v0.7.2: Overwatch keeps the user's zoom, subtle animations, route lookup for aircraft missing from the last poll, README intro + screenshots; before that release v0.7.1: Settings window rebuilt as tabs; before that release v0.7.0: round screen, Pi support, Overwatch Centred + ◎ ⌖ buttons, grayscale controls; its last parts were the review fixes: ⌖ keeps a tapped pick, round-screen Centred/overlay fixes, menu font, history cache, page crash reload, dead code removed; before that UI polish: one overlay style incl. Settings window, dark radar chrome, round key figures; Overwatch *Centred* option; before that ◎ centre-on-pin button, shown only with Overwatch off; before that icon direction without track + Overwatch follows a tapped aircraft, commit 52a053c; round-screen mode + standby re-centring, commit d29ad28; Raspberry Pi OS bullseye support, commit 27b1efe; release v0.6.1: Overwatch inner circles + triggers; before that v0.6.0: Overwatch mode and regional squawk meanings; before that v0.5.0, hover explanations in the details panel; the 3D work is stashed as `stash@{0}` "view-3d wip 2", restore with `git switch view-3d && git stash pop`). Before that: 2026-12-03, fifth session (details panel, altitude trail, photos; release v0.4.0). Version **0.8.0**, public remote
+Last updated: **2026-12-16** (review fixes on branch `review-fixes`, not merged; before that 2026-12-09, release v0.8.0: details as a bottom bar laid out like a flight strip, zoomed-out world sample from OpenSky, pin centring keeps the zoom, opaque Settings dropdowns, × closes the details with Overwatch on; before that release v0.7.3: a changed Tracking zoom ends the user's zoom; before that release v0.7.2: Overwatch keeps the user's zoom, subtle animations, route lookup for aircraft missing from the last poll, README intro + screenshots; before that release v0.7.1: Settings window rebuilt as tabs; before that release v0.7.0: round screen, Pi support, Overwatch Centred + ◎ ⌖ buttons, grayscale controls; its last parts were the review fixes: ⌖ keeps a tapped pick, round-screen Centred/overlay fixes, menu font, history cache, page crash reload, dead code removed; before that UI polish: one overlay style incl. Settings window, dark radar chrome, round key figures; Overwatch *Centred* option; before that ◎ centre-on-pin button, shown only with Overwatch off; before that icon direction without track + Overwatch follows a tapped aircraft, commit 52a053c; round-screen mode + standby re-centring, commit d29ad28; Raspberry Pi OS bullseye support, commit 27b1efe; release v0.6.1: Overwatch inner circles + triggers; before that v0.6.0: Overwatch mode and regional squawk meanings; before that v0.5.0, hover explanations in the details panel; the 3D work is stashed as `stash@{0}` "view-3d wip 2", restore with `git switch view-3d && git stash pop`). Before that: 2026-12-03, fifth session (details panel, altitude trail, photos; release v0.4.0). Version **0.8.0**, public remote
 https://github.com/NyxeI/squawk. Releases: **v0.1** (MVP + flight routes) and **v0.2.0**
 (privacy & hardening, merged from branch `hardening`), **v0.3.0** (radar view, Windows support), **v0.3.1** (`squawk://` exact-path rule, found by Windows CI),
 **v0.4.0** (more aircraft details, altitude-coloured trail, optional photos), **v0.5.0** (field explanations on hover, recent trace + smoothed trail), **v0.6.0** (Overwatch, squawk meanings per region), **v0.6.1** (Overwatch inner circles + triggers), **v0.7.0** (round screen, Raspberry Pi OS bullseye, Overwatch Centred and ◎ ⌖ buttons, grayscale controls, review fixes), **v0.7.1** (Settings window in tabs), **v0.7.2** (Overwatch keeps the user's zoom, subtle animations, route lookup fix), **v0.7.3** (a changed Tracking zoom ends the user's zoom), **v0.8.0** (details as a bottom bar / flight strip, zoomed-out world sample, pin centring keeps the zoom, opaque dropdowns, × with Overwatch).
@@ -31,6 +31,35 @@ started. The user has run the app and said it "looks good already".
 | **Windows support** next to Linux: `install.ps1`, Start menu `.ico`, taskbar ID, no chmod on Windows, `SQUAWK_PROFILE_DIR`, Windows-path refusal in `squawk://`, `.gitattributes`, CI matrix Linux + Windows, README platform table | done 2026-12-03, released in v0.3.0, **not yet run on Windows** |
 | **Privacy & hardening** (branch `hardening`): blurred area queries, UA without URL, proxy (fail closed), no cookies/storage/permissions, `squawk://` page without file access, CSP, HTTPS-only/no redirects/20 MB cap, input caps, keyring secrets, remember-position toggle, SECURITY.md | done 2026-12-03, released in v0.2.0 |
 
+## Review fixes (2026-12-16, branch `review-fixes` from `tiles-after-outage`, not merged)
+
+User asked for a review (code quality and features), then picked all four fix groups and smooth
+movement (as a setting, off by default; branch `smooth-movement`, see below). One commit per group:
+- **Cleanup:** `squawk/dialog.py` now holds `SettingsDialog` and the Qt styling (`TOKENS`,
+  `overlay_style`, `_qss`, `chrome_qss`, `mono_family`), moved unchanged from `app.py`.
+  `SettingsDialog.save()` writes every field, `MainWindow._apply_settings()` applies them.
+  `MainWindow.call("fn", *args)` replaces the hand-built `App.fn(json.dumps(…))` strings. ruff
+  (default rules, pinned in `pyproject.toml`) runs in CI; it found unused imports only.
+- **Poller bugs:** (1) a failed world snapshot shared the area source's backoff: with the OpenSky
+  credits used up (429, Retry-After of hours), zooming back in froze the adsb.fi map until then;
+  and a world success cleared an adsb.lol 429 backoff. Now `world_backoff` is separate and
+  `Backoff.until` holds the retry time (`next_at` is gone). (2) Every Settings save rebuilt the
+  source (new limiter and quota, backoff cleared, a request at once, even during a 429). Now only a
+  new adsb.lol key or OpenSky login does; an Overwatch change refetches within spacing and backoff.
+  Both reproduced first with new `interaction` checks (failed before the fix).
+- **Kiosk/touch:** *Leave round screen mode* asks first (Leave / Stay; manuals updated). Settings
+  tabs scroll by finger drag (`QScroller`, touch only, so the mouse behaves as before). Text selected
+  in the details survives the 1 s refresh (copying the hex etc.). The route cache drops expired
+  entries; `Page.js_errors` keeps the last 100.
+- **CI:** a third job on the Pi's stack (Python 3.9, PySide6 6.7.3); all jobs also run `round` and
+  `security`. **Not run on GitHub yet** (nothing pushed); `security` has never run on Windows.
+- Checks: pytest 110; `interaction`, `round`, `outage`, `security` pass on Python 3.14/Qt 6.12, and
+  pytest, `interaction`, `round` in a uv venv with Python 3.9 + PySide6 6.7.3. The known flaky
+  "overwatch locks on … centred" failed once in five `interaction` runs (`off` 250 px), as before.
+- Not chosen this time, still open: the flaky Overwatch check (below), branch cleanup (`details-bar`,
+  `feature/overwatch` merged; `view-3d` stashes), filters, follow mode, aircraft list, ETA,
+  dashed trail gaps, packaging.
+
 ## Map tiles after an outage (2026-12-14, branch `tiles-after-outage`, not merged)
 
 - Leaflet never asks again for a tile that failed, so after a start without network the planes came
@@ -49,11 +78,10 @@ started. The user has run the app and said it "looks good already".
 - Touch checked offscreen with synthetic touch events on the round screen, Qt 6.12 and 6.7.3: long
   press places the Overwatch pin, tap selects, tap on a field shows its explanation, pinch and drag
   work. Not tried on a real touch screen.
-- **Open:** *Leave round screen mode* on a round 720×720 display is a trap: the toolbar's *Settings*
+- *Leave round screen mode* on a round 720×720 display is a trap: the toolbar's *Settings*
   (x = 671, y = 21) is outside the circle, so there is no way back by touch. The manual warns and
-  gives the INI fix (`round=true`). Possible fix: a confirmation, or keep ☰ on square windows.
-- **Open:** the Settings tabs don't scroll by dragging the content (no `QScroller`), only with the
-  narrow scrollbar.
+  gives the INI fix (`round=true`). Since 2026-12-16 it asks first (review fixes).
+- The Settings tabs didn't scroll by dragging the content; fixed 2026-12-16 (`QScroller`).
 
 ## Details panel as a bottom bar (2026-12-09, released in v0.8.0)
 
@@ -350,8 +378,8 @@ lowered to 3.9 (pyproject, both installers, README; the code already ran on it),
 stores permissions). Verified in a uv venv (Python 3.9 + PySide6 6.7.3, x86_64): pytest 104/104,
 ui_checks `interaction` + `security` pass. On the real Pi 3B+ the shipped OS was 32-bit
 (armv7l: no PySide6 wheels), so the user reflashed 64-bit Lite; Squawk runs there (1–2 fps at
-1080p, usable at 720p). CI still runs only
-the system Python, so 3.9 / Qt 6.7 can regress unnoticed.
+1080p, usable at 720p). Since 2026-12-16 CI has a
+job on Python 3.9 + PySide6 6.7.3 (review fixes).
 
 ## Overwatch (2026-12-04, merged from `feature/overwatch`, released in v0.6.0)
 
