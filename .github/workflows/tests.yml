@@ -61,11 +61,13 @@ jobs:
         if: ${{ !cancelled() }}  # also when interaction failed: these check other things
         shell: bash
         run: |
+          rc=0  # run every mode, then fail if any failed
           for m in round security; do
             S="$RUNNER_TEMP/ui-$m"
             mkdir -p "$S"
-            SQUAWK_PROFILE_DIR=$S/profile PYTHONPATH=. python tools/ui_checks.py $m "$S"
+            SQUAWK_PROFILE_DIR=$S/profile PYTHONPATH=. python tools/ui_checks.py $m "$S" || rc=1
           done
+          exit $rc
       - name: install.ps1 round trip (Windows)
         if: runner.os == 'Windows'
         shell: pwsh
