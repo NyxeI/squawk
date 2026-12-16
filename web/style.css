@@ -140,6 +140,7 @@ body { font: 13px/1.35 system-ui, "Noto Sans", "DejaVu Sans", sans-serif; color:
 /* ================================================================ radar look (body.radar) */
 .radar { color: #cfe8d6; }
 .radar.bg-black #map { background: #000; }
+.radar.bg-clear #map { background: transparent; }
 .radar.bg-dark #map { background: #0b0f0d; }
 .radar.bg-dark .leaflet-tile-pane {
   filter: grayscale(1) invert(1) brightness(.42) contrast(1.25) sepia(.35) hue-rotate(80deg);

@@ -1,5 +1,7 @@
 # SPDX-License-Identifier: GPL-3.0-only
 """Display settings: map / radar style, radar background, range rings."""
+import sys
+
 import pytest
 
 
@@ -34,3 +36,10 @@ def test_display_invalid_values_fall_back(tmp_path):
     assert s.style == "map" and s.radar_background == "dark" and s.details == "side"
     s.style = "bogus"
     assert s.q.value("display/style") == "map"
+
+
+def test_transparent_background_is_linux_only(tmp_path):
+    s = _settings(tmp_path)
+    s.radar_background = "transparent"
+    # Windows: no window transparency with a title bar, so the stored value falls back
+    assert s.radar_background == ("dark" if sys.platform == "win32" else "transparent")

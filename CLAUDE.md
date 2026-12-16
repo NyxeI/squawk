@@ -36,7 +36,7 @@ Dependencies on this machine come from Arch packages: `pyside6`, `qt6-webengine`
 - One codebase. Each platform difference is a single `if sys.platform == "win32":` branch with
   a comment; the Linux path stays as it was. Current branches: `Settings._protect` (no chmod on
   Windows; `%APPDATA%` ACLs instead), `main()` (taskbar AppUserModelID), keyring hint text in
-  the settings dialog. The user-facing list of differences is the table in README
+  the settings dialog, `Settings.RADAR_BACKGROUNDS` (no `transparent` on Windows). The user-facing list of differences is the table in README
   ("Platform differences"): keep it in sync.
 - Installers: `install.sh` (Linux) and `install.ps1` (Windows) follow the same steps; change
   both together. `install.ps1` can't be run here (no PowerShell); CI runs it on
@@ -115,6 +115,10 @@ Dependencies on this machine come from Arch packages: `pyside6`, `qt6-webengine`
   when the network is blocked (looked like a proxy leak once).
 - PySide6 6.12: `QUrl.adjusted(QUrl.RemoveFragment | QUrl.RemoveQuery)` raises a TypeError, which
   broke `acceptNavigationRequest`. Compare `url.toLocalFile()` instead.
+- Transparent radar background: `WA_TranslucentBackground` works only if set before the window
+  is first shown; set later (also with `hide()`/`show()` or a new native window) the page stayed
+  opaque on Hyprland (2026-12-16). So it applies at start (`MainWindow.see_through`); until a
+  restart `_display()` sends `black` instead.
 - `runJavaScript` callbacks get an empty value for JS objects: return `JSON.stringify(...)`.
 - SVG `<use>` icons need `fill: currentColor` on the `<svg>`, or the altitude color isn't applied.
 - QSettings writes the file by itself; file permissions are therefore set when it is created.

@@ -211,8 +211,13 @@ class SettingsDialog(QDialog):
         self.background = QComboBox()
         self.background.addItem("Dark map", "dark")
         self.background.addItem("Black (coastlines only)", "black")
+        row = self.background
+        if "transparent" in settings.RADAR_BACKGROUNDS:
+            self.background.addItem("Transparent (coastlines only)", "transparent")
+            row = with_note(self.background, "Transparent: the desktop shows through (needs a "
+                            "compositor, e.g. Hyprland, KDE, GNOME); takes effect after a restart.")
         self.background.setCurrentIndex(self.background.findData(settings.radar_background))
-        form.addRow("Radar background", self.background)
+        form.addRow("Radar background", row)
         self.rings = QCheckBox("Show", checked=settings.range_rings)
         form.addRow("Range rings", with_note(
             self.rings, "Around the nearest air traffic control centre; radar look only."))

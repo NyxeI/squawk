@@ -169,7 +169,7 @@ Drittel und lassen sich durch Wischen verschieben. Suchfeld und *Refresh* gibt e
 | Einstellung | Bedeutung |
 |---|---|
 | *Look* | *Map* = Karte, *Radar scope* = Radaransicht |
-| *Radar background* | *Dark map* = dunkle Karte, *Black* = nur Küsten und Grenzen |
+| *Radar background* | *Dark map* = dunkle Karte, *Black* = nur Küsten und Grenzen, *Transparent* (nur Linux) = Küsten über dem Desktop; wirkt nach einem Neustart |
 | *Range rings* | Entfernungsringe in der Radaransicht |
 | *Details panel* | Details rechts (*Side panel*), als Leiste unten (*full width*) oder als schwebende Karte (*floating*) |
 | *Round screen* | Rundmodus |

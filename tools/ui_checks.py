@@ -850,6 +850,7 @@ elif mode == "radar":
       return {n: st.length, rt: st.filter(e => e.el.classList.contains('rt')).length,
               svg: st.filter(e => e.el.querySelector('svg')).length,
               radar: cl.contains('radar'), black: cl.contains('bg-black'), dark: cl.contains('bg-dark'),
+              clear: cl.contains('bg-clear'), mapBg: getComputedStyle(d.map.getContainer()).backgroundColor,
               tiles: d.map.hasLayer(d.tiles), tileImgs: document.querySelectorAll('.leaflet-tile').length,
               coast: d.Scope.loaded(), attrib: document.querySelector('.leaflet-control-attribution').textContent,
               style: App.stats().style};"""
@@ -940,7 +941,21 @@ elif mode == "radar":
         const px = x.getImageData(0, 0, c.width, c.height).data; let lit = 0;
         for (let i = 3; i < px.length; i += 16) if (px[i] > 0) lit++;
         return lit;""", lambda n: check("scope canvas empty in map look", n == 0, n)))
-    END = 19
+    # Transparent background: the window gets its alpha channel only at start (MainWindow), so
+    # until a restart the page shows the black scope; see_through = True stands in for the restart.
+    at(19, lambda: (setattr(w.settings, "radar_background", "transparent"), w.radar_action.setChecked(True)))
+    at(19.7, lambda: look(lambda r: check("transparent before a restart: black scope", r["black"]
+                                         and not r["clear"] and not r["tiles"], r)))
+    at(20, lambda: (setattr(w, "see_through", True), w._apply_display()))
+    at(20.7, lambda: look(lambda r: (
+        check("transparent scope: clear map, coastlines, no tiles", r["clear"] and not r["black"]
+              and r["mapBg"] == "rgba(0, 0, 0, 0)" and not r["tiles"] and r["tileImgs"] == 0
+              and r["coast"] and "Natural Earth" in r["attrib"], r),
+        shot("radar-5-transparent"))))
+    at(21, lambda: w.radar_action.setChecked(False))
+    at(21.5, lambda: check("translucent window, map look: chrome keeps a background",
+                           "palette(window)" in w.statusBar().styleSheet(), w.statusBar().styleSheet()))
+    END = 22
 
 # ------------------------------------------------------------------ live source
 elif mode == "live":

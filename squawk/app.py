@@ -190,6 +190,12 @@ class MainWindow(QMainWindow):
 
         self._build_ui()
         self._build_web()
+        # Transparent radar background (Linux): Qt gives the window an alpha channel only before
+        # it is shown (set later, the page stayed opaque on Hyprland), so it applies at start.
+        self.see_through = self.settings.radar_background == "transparent"
+        if self.see_through:
+            self.setAttribute(Qt.WA_TranslucentBackground)
+            self.page.setBackgroundColor(Qt.transparent)
         self._apply_display()  # toolbar/status bar hidden on a round screen (page not loaded yet)
 
         self.poll_timer = QTimer(self, singleShot=True, timeout=self.request_fetch)
@@ -337,7 +343,7 @@ class MainWindow(QMainWindow):
         v = self.view  # after a reload: where the map was, even with "remember position" off
         lat, lon, zoom = (v["lat"], v["lon"], v["zoom"]) if v else self.settings.view
         cfg = {'center': [lat, lon], 'zoom': zoom, 'version': __version__,
-               'display': self.settings.display}
+               'display': self._display()}
         self.call("init", cfg)
         self._apply_overwatch()
 
@@ -521,9 +527,20 @@ class MainWindow(QMainWindow):
         self.toolbar.setVisible(not self.settings.round_screen)
         self.statusBar().setVisible(not self.settings.round_screen)
         radar = self.settings.style == "radar"
-        self.toolbar.setStyleSheet(chrome_qss(radar))
-        self.statusBar().setStyleSheet(chrome_qss(radar))
-        self.call("setStyle", self.settings.display)
+        qss = chrome_qss(radar)
+        if self.see_through and not radar:  # map-look chrome has no background of its own
+            qss += "QToolBar, QStatusBar { background: palette(window); }"
+        self.toolbar.setStyleSheet(qss)
+        self.statusBar().setStyleSheet(qss)
+        self.call("setStyle", self._display())
+
+    def _display(self) -> dict:
+        """settings.display for the page; until a restart makes the window translucent, a
+        transparent background shows as the black scope (an opaque window would show white)."""
+        d = self.settings.display
+        if d["background"] == "transparent" and not self.see_through:
+            d["background"] = "black"
+        return d
 
     def _show_menu(self):
         """Round screen: the toolbar's corners are outside the circle, so the page's ☰ button
@@ -612,6 +629,8 @@ class MainWindow(QMainWindow):
         self._apply_overwatch()
         if s.proxy != proxy:
             self.statusBar().showMessage("Proxy change takes effect after a restart", 10000)
+        elif s.radar_background == "transparent" and not self.see_through:
+            self.statusBar().showMessage("Transparent background takes effect after a restart", 10000)
         s.sync()
         # Only a new key or login starts the source over: anything else keeps its rate limiter,
         # quota pacing and backoff, or a Settings save would send a request at once (even after a 429).

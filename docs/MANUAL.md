@@ -167,7 +167,7 @@ third and scroll by swiping. There is no search box and no *Refresh* here.
 | Setting | Meaning |
 |---|---|
 | *Look* | *Map* or *Radar scope* (radar view) |
-| *Radar background* | *Dark map*, or *Black* = only coastlines and borders |
+| *Radar background* | *Dark map*, or *Black* = only coastlines and borders, or (Linux only) *Transparent* = coastlines over your desktop; takes effect after a restart |
 | *Range rings* | distance rings in the radar view |
 | *Details panel* | details on the right (*Side panel*), as a bar at the bottom (*full width*) or as a floating card (*floating*) |
 | *Round screen* | round screen mode |
