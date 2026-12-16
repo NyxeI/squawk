@@ -17,8 +17,8 @@ jobs:
         python: ["3.12"]
         include:
           # The Raspberry Pi kiosk: Raspberry Pi OS bullseye has Python 3.9, and 6.7.3 is the newest
-          # PySide6 aarch64 wheel for its glibc 2.31.
-          - os: ubuntu-latest
+          # PySide6 aarch64 wheel for its glibc 2.31. ubuntu-latest (26.04) has no Python 3.9 build.
+          - os: ubuntu-24.04
             python: "3.9"
             pyside: "6.7.3"
     runs-on: ${{ matrix.os }}
@@ -58,6 +58,7 @@ jobs:
           mkdir -p "$S"
           SQUAWK_PROFILE_DIR=$S/profile PYTHONPATH=. python tools/ui_checks.py interaction "$S"
       - name: UI checks (round screen, security)
+        if: ${{ !cancelled() }}  # also when interaction failed: these check other things
         shell: bash
         run: |
           for m in round security; do
