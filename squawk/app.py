@@ -162,7 +162,10 @@ class MainWindow(QMainWindow):
 
         self.pool = QThreadPool.globalInstance()
         self._jobs: set[Job] = set()
-        self.backoff = Backoff(cap_s=60.0)
+        self.backoff = Backoff(cap_s=60.0)  # the area source
+        # World snapshots (OpenSky) back off on their own: a used-up OpenSky quota must not stop
+        # the area source once the user zooms back in, nor a world success clear its backoff.
+        self.world_backoff = Backoff(cap_s=600.0)
         self.view: dict | None = None
         self.world: tuple[float, list] | None = None  # (fetched_at, aircraft) for zoomed-out views
         self._world_src: Source | None = None
@@ -173,7 +176,6 @@ class MainWindow(QMainWindow):
         self.gen = 0  # bumps on source switch so stale results are dropped
         self.last_start = float("-inf")
         self.last_update: float | None = None
-        self.next_at: float | None = None
         self.error: str | None = None
         self.count = 0
         self.history: dict[str, tuple[float, list]] = {}  # hex -> (fetched_at, points)
@@ -368,7 +370,6 @@ class MainWindow(QMainWindow):
         return self.effective_interval > self.interval + 0.5
 
     def _schedule(self, delay: float):
-        self.next_at = time.monotonic() + delay
         self.poll_timer.start(max(0, int(delay * 1000)))
 
     def request_fetch(self):
@@ -391,8 +392,9 @@ class MainWindow(QMainWindow):
         if self.quota_paced:  # panning must not burn a scarce quota either
             spacing = max(spacing, min(self.effective_interval, 10.0))
         earliest = self.last_start + spacing
-        if self.backoff.active and self.next_at is not None:
-            earliest = max(earliest, self.next_at)
+        backoff = self.world_backoff if wide else self.backoff
+        if backoff.active:
+            earliest = max(earliest, backoff.until)
         if now < earliest - 0.01:
             self._schedule(earliest - now)
             return
@@ -406,7 +408,7 @@ class MainWindow(QMainWindow):
             q = area_query(v, self.settings.overwatch)
             job = Job(lambda: src.fetch_area(*q))
         job.signals.done.connect(lambda r: self._on_fetch_done(gen, r, wide))
-        job.signals.failed.connect(lambda e: self._on_fetch_failed(gen, e))
+        job.signals.failed.connect(lambda e: self._on_fetch_failed(gen, e, wide))
         self._start(job)
 
     def _start(self, job: Job):
@@ -427,7 +429,7 @@ class MainWindow(QMainWindow):
         if gen != self.gen:
             return
         self.in_flight = False
-        self.backoff.success()
+        (self.world_backoff if wide else self.backoff).success()
         if wide:  # request_fetch serves the new snapshot, or the area if zoomed back in meanwhile
             self.world = (time.monotonic(), aircraft)
             self.request_fetch()
@@ -458,12 +460,15 @@ class MainWindow(QMainWindow):
             self.known[a["hex"]] = a
             self.known_at[a["hex"]] = now
 
-    def _on_fetch_failed(self, gen, e: SourceError):
+    def _on_fetch_failed(self, gen, e: SourceError, wide: bool = False):
         if gen != self.gen:
             return
         self.in_flight = False
         self.pending = False
-        wait = self.backoff.fail(self.interval, e.retry_after)
+        if wide:
+            wait = self.world_backoff.fail(WORLD_INTERVAL_S, e.retry_after)
+        else:
+            wait = self.backoff.fail(self.interval, e.retry_after)
         self.error = f"{e.message} — retrying in {_fmt_s(wait)}"
         log.warning(self.error)
         self.call("setError", e.message)
@@ -587,14 +592,23 @@ class MainWindow(QMainWindow):
             self._apply_settings(dlg)
 
     def _apply_settings(self, dlg: SettingsDialog):
-        proxy = self.settings.proxy
-        dlg.save(self.settings)
+        s = self.settings
+        keys, ow, proxy = (s.opensky_credentials, s.adsblol_key), s.overwatch, s.proxy
+        dlg.save(s)
         self._apply_display()
         self._apply_overwatch()
-        if self.settings.proxy != proxy:
+        if s.proxy != proxy:
             self.statusBar().showMessage("Proxy change takes effect after a restart", 10000)
-        self.settings.sync()
-        self._switch_source(self.source.key)
+        s.sync()
+        # Only a new key or login starts the source over: anything else keeps its rate limiter,
+        # quota pacing and backoff, or a Settings save would send a request at once (even after a 429).
+        if (s.opensky_credentials, s.adsblol_key) != keys:
+            if s.opensky_credentials != keys[0]:
+                self.world_backoff.success()
+            self._switch_source(self.source.key)
+        elif s.overwatch != ow:  # the fetch area may have moved; spacing and backoff still apply
+            self.poll_timer.stop()
+            self.request_fetch()
 
     # ------------------------------------------------------------ flight history
     HISTORY_TTL_S = 300

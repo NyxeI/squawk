@@ -2,11 +2,14 @@
 """Exponential backoff for failed polls (pure Python so it can be unit-tested)."""
 from __future__ import annotations
 
+import time
+
 
 class Backoff:
     def __init__(self, cap_s: float = 60.0):
         self.cap_s = cap_s
         self.delay = 0.0  # 0 = healthy
+        self.until = 0.0  # monotonic time before which the next try must not start
 
     @property
     def active(self) -> bool:
@@ -16,7 +19,9 @@ class Backoff:
         """Register a failure and return how long to wait before the next try."""
         self.delay = min(self.cap_s, self.delay * 2 if self.delay else interval_s * 2)
         # Never retry earlier than the server asked us to, even beyond the cap.
-        return max(self.delay, retry_after or 0.0)
+        wait = max(self.delay, retry_after or 0.0)
+        self.until = time.monotonic() + wait
+        return wait
 
     def success(self) -> None:
         self.delay = 0.0

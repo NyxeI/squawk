@@ -529,8 +529,47 @@ if mode == "interaction":
         at(61, lambda: js("return {...App.stats(), map: !!App._debug().map}", lambda r: check(
             "page process killed -> page reloaded with aircraft", w.js_ready and r and r["map"]
             and r["count"] > 0, r)))
-    at(61.2, lambda: settings_check(720, "desktop"))  # last: it waits for each tab's animation (~1.2 s)
-    END = 63
+
+    # A world snapshot that fails (OpenSky credits used up, 429 for an hour) must not hold back
+    # the area source once the user zooms back in.
+    class NoWorld:
+        def fetch_world(self):
+            from squawk.sources import SourceError
+            raise SourceError("OpenSky: rate limited (HTTP 429)", 3600)
+
+    def world_fails():
+        w.world = None  # no cached snapshot: the next zoomed-out view asks the world source
+        w.world_source = lambda: NoWorld()
+        js("App._debug().map.setZoom(3); return 1", lambda _: None)
+    at(61.3, world_fails)
+    at(62.8, lambda: (check("zoomed out: a failed world snapshot is reported", w.error and "429" in w.error, w.error),
+                      js("App._debug().map.setZoom(8); return 1", lambda _: ctx.update(zoom_in=time.monotonic()))))
+    at(65.0, lambda: (check("zoomed back in: area updates go on despite the world source's backoff",
+                            w.error is None and (w.last_update or 0) > ctx["zoom_in"],
+                            (w.error, w.last_update, ctx["zoom_in"])),
+                      w.__dict__.pop("world_source", None)))
+
+    def settings_keep_poller():
+        """Saving Settings without a new key or credentials keeps the source, its backoff and pacing."""
+        from squawk.dialog import SettingsDialog
+        kr, w.settings.keyring = w.settings.keyring, None  # never write to the real keyring
+        src = w.source
+        w.backoff.fail(w.interval, 3600)
+        w._schedule(3600)
+        w._apply_settings(SettingsDialog(w.settings, w))
+        check("Settings saved unchanged: same source, backoff kept, no request sent",
+              w.source is src and w.backoff.active and not w.in_flight,
+              (w.source is src, w.backoff.delay, w.in_flight))
+        dlg = SettingsDialog(w.settings, w)
+        dlg.lolkey.setText("test-key")
+        w._apply_settings(dlg)
+        check("Settings with a new adsb.lol key: source rebuilt, polling again",
+              w.source is not src and not w.backoff.active)
+        w.settings.adsblol_key = ""
+        w.settings.keyring = kr
+    at(65.2, settings_keep_poller)
+    at(65.6, lambda: settings_check(720, "desktop"))  # last: it waits for each tab's animation (~1.2 s)
+    END = 68
 
 # ------------------------------------------------------------------ round screen (720×720)
 elif mode == "round":
