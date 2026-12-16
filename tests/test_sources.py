@@ -154,6 +154,13 @@ def test_backoff():
     assert b.fail(5, retry_after=300) == 300  # server wish beats the cap
 
 
+def test_backoff_until(monkeypatch):
+    monkeypatch.setattr("squawk.backoff.time.monotonic", lambda: 1000.0)
+    b = Backoff(cap_s=60)
+    b.fail(5, retry_after=3600)
+    assert b.until == 4600.0  # the poller waits for this, not for its next regular tick
+
+
 def test_rate_limiter(monkeypatch):
     clock = [100.0]
     sleeps = []

@@ -16,6 +16,7 @@ const App = (() => {
   const DOTS = 5;           // radar history dots per aircraft
 
   let map = null, bridge = null, layer = null, trailLayer = null, routeLayer = null, tiles = null;
+  let tilesFailed = false;
   let owLayer = null;
   let trailCount = 0;  // points in the drawn trail, for tests
   let selected = null, lastSuccess = 0, debounce = null;
@@ -74,6 +75,7 @@ const App = (() => {
       maxZoom: 19,
       attribution: '&copy; <a href="https://www.openstreetmap.org/copyright">OpenStreetMap</a> contributors',
     });
+    tiles.on("tileerror", () => { tilesFailed = true; });
     Object.assign(disp, cfg.display || {});
     if (!blackScope()) tiles.addTo(map);
     map.attributionControl.setPrefix(`Squawk ${esc(cfg.version)} · Leaflet`);
@@ -267,7 +269,7 @@ const App = (() => {
         }
       }
     }
-    if (selected && store.has(selected)) { drawTrail(); showDetails(); }
+    if (selected && store.has(selected)) { drawTrail(); if (!copying()) showDetails(); }
     overwatchStep();
     Scope.redraw();
     if (bridge) bridge.stats(store.size);
@@ -279,8 +281,11 @@ const App = (() => {
       const stale = now - e.lastSeen > staleMs();
       if (stale !== e.el.classList.contains("stale")) e.el.classList.toggle("stale", stale);
     }
-    if (selected) showDetails();
+    if (selected && !copying()) showDetails();
   }
+
+  // Text selected in the details (to copy the hex, registration, …): the refresh would replace it.
+  const copying = () => { const s = getSelection(); return !s.isCollapsed && $("panel").contains(s.anchorNode); };
 
   // ------------------------------------------------------------ selection / details
   function select(hex, byOverwatch) {
@@ -939,6 +944,10 @@ const App = (() => {
     } else if (n.classList.contains("error")) {
       n.classList.remove("error");
       n.hidden = true;
+      if (tilesFailed) {  // back online: Leaflet never retries a failed tile by itself
+        tilesFailed = false;
+        tiles.redraw();
+      }
       if (map) zoomNotice();
     }
   }
@@ -958,14 +967,16 @@ const App = (() => {
   }
 
   // ------------------------------------------------------------ look: map / radar scope
-  const blackScope = () => isRadar() && disp.background === "black";
+  // Black and transparent scopes: coastlines only (the transparent window shows the desktop)
+  const blackScope = () => isRadar() && (disp.background === "black" || disp.background === "transparent");
   const COAST_CREDIT = 'Coastlines: <a href="https://www.naturalearthdata.com/">Natural Earth</a>';
 
   function setStyle(cfg) {
     Object.assign(disp, cfg || {});
     const radar = isRadar(), black = blackScope(), cl = document.body.classList;
     cl.toggle("radar", radar);
-    cl.toggle("bg-black", black);
+    cl.toggle("bg-black", black && disp.background === "black");
+    cl.toggle("bg-clear", black && disp.background === "transparent");
     cl.toggle("bg-dark", radar && !black);
     cl.toggle("round", !!disp.round);
     // Settings → Display → Details panel: a bottom bar instead of the side panel (round has its band)

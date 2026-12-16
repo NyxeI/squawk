@@ -154,8 +154,8 @@ In round screen mode the **☰** button at the top replaces the toolbar. The men
 *Radar view*, *Overwatch*, *Settings* and *Leave round screen mode*. The details are in the bottom
 third and scroll by swiping. There is no search box and no *Refresh* here.
 
-> **Caution:** don't tap *Leave round screen mode* on a round display. Most of the toolbar is then
-> outside the visible area, including *Settings*. How to get back is described under
+> **Caution:** *Leave round screen mode* asks first. On a round display, choose *Stay*: most of the
+> toolbar is then outside the visible area, including *Settings*. How to get back is described under
 > [Troubleshooting](#troubleshooting).
 
 ### Settings
@@ -167,7 +167,7 @@ third and scroll by swiping. There is no search box and no *Refresh* here.
 | Setting | Meaning |
 |---|---|
 | *Look* | *Map* or *Radar scope* (radar view) |
-| *Radar background* | *Dark map*, or *Black* = only coastlines and borders |
+| *Radar background* | *Dark map*, or *Black* = only coastlines and borders, or (Linux only) *Transparent* = coastlines over your desktop; takes effect after a restart |
 | *Range rings* | distance rings in the radar view |
 | *Details panel* | details on the right (*Side panel*), as a bar at the bottom (*full width*) or as a floating card (*floating*) |
 | *Round screen* | round screen mode |

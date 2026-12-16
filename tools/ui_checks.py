@@ -108,7 +108,7 @@ def settings_check(side, tag):
     or controls end up under the scrollbar; labels level with their control."""
     from PySide6.QtWidgets import QFormLayout
 
-    from squawk.app import SettingsDialog
+    from squawk.dialog import SettingsDialog
     dlg = SettingsDialog(w.settings, w)
     dlg.resize(side, side)
     dlg.show()
@@ -529,8 +529,59 @@ if mode == "interaction":
         at(61, lambda: js("return {...App.stats(), map: !!App._debug().map}", lambda r: check(
             "page process killed -> page reloaded with aircraft", w.js_ready and r and r["map"]
             and r["count"] > 0, r)))
-    at(61.2, lambda: settings_check(720, "desktop"))  # last: it waits for each tab's animation (~1.2 s)
-    END = 63
+
+    # A world snapshot that fails (OpenSky credits used up, 429 for an hour) must not hold back
+    # the area source once the user zooms back in.
+    class NoWorld:
+        def fetch_world(self):
+            from squawk.sources import SourceError
+            raise SourceError("OpenSky: rate limited (HTTP 429)", 3600)
+
+    def world_fails():
+        w.world = None  # no cached snapshot: the next zoomed-out view asks the world source
+        w.world_source = lambda: NoWorld()
+        js("App._debug().map.setZoom(3); return 1", lambda _: None)
+    at(61.3, world_fails)
+    at(62.8, lambda: (check("zoomed out: a failed world snapshot is reported", w.error and "429" in w.error, w.error),
+                      js("App._debug().map.setZoom(8); return 1", lambda _: ctx.update(zoom_in=time.monotonic()))))
+    at(65.0, lambda: (check("zoomed back in: area updates go on despite the world source's backoff",
+                            w.error is None and (w.last_update or 0) > ctx["zoom_in"],
+                            (w.error, w.last_update, ctx["zoom_in"])),
+                      w.__dict__.pop("world_source", None)))
+
+    def settings_keep_poller():
+        """Saving Settings without a new key or credentials keeps the source, its backoff and pacing."""
+        from squawk.dialog import SettingsDialog
+        kr, w.settings.keyring = w.settings.keyring, None  # never write to the real keyring
+        src = w.source
+        w.backoff.fail(w.interval, 3600)
+        w._schedule(3600)
+        w._apply_settings(SettingsDialog(w.settings, w))
+        check("Settings saved unchanged: same source, backoff kept, no request sent",
+              w.source is src and w.backoff.active and not w.in_flight,
+              (w.source is src, w.backoff.delay, w.in_flight))
+        dlg = SettingsDialog(w.settings, w)
+        dlg.lolkey.setText("test-key")
+        w._apply_settings(dlg)
+        check("Settings with a new adsb.lol key: source rebuilt, polling again",
+              w.source is not src and not w.backoff.active)
+        w.settings.adsblol_key = ""
+        w.settings.keyring = kr
+    at(65.2, settings_keep_poller)
+
+    # Text selected in the details (e.g. to copy the hex) must survive the panel's 1 s refresh.
+    at(65.3, lambda: js("""const d = App._debug(), b = d.map.getBounds();
+                           const e = [...d.store.values()].find((e) => !e.d.on_ground && b.contains([e.d.lat, e.d.lon]));
+                           App.select(e.d.hex); return e.d.hex;""", lambda _: None))
+    at(65.9, lambda: js("""const td = [...document.querySelectorAll('#p-fields td')]
+                             .find((t) => /^[0-9A-F]{6}$/.test(t.textContent));
+                           getSelection().selectAllChildren(td); return getSelection().toString();""",
+                        lambda t: ctx.update(copied=t)))
+    at(67.4, lambda: js("const t = getSelection().toString(); getSelection().removeAllRanges(); App.deselect(); return t;",
+                        lambda t: check("text selected in the details survives the 1 s refresh (copying the hex)",
+                                        ctx.get("copied") and t == ctx["copied"], (ctx.get("copied"), t))))
+    at(67.5, lambda: settings_check(720, "desktop"))  # last: it waits for each tab's animation (~1.2 s)
+    END = 70
 
 # ------------------------------------------------------------------ round screen (720×720)
 elif mode == "round":
@@ -559,7 +610,8 @@ elif mode == "round":
               standby: d.ow.standby, target: d.ow.target,
               pinOff: d.ow.pin ? m.latLngToContainerPoint(d.ow.pin).distanceTo(m.getSize().divideBy(2)) : null};
     """
-    inside = lambda s, *keys: all(s[k] is None or s[k] <= 0 for k in keys)
+    def inside(s, *keys):
+        return all(s[k] is None or s[k] <= 0 for k in keys)
 
     def round_js(cb):
         js(ROUND_JS, cb)
@@ -665,7 +717,55 @@ elif mode == "round":
     at(26.7, lambda: w.ow_action.setChecked(False))
     at(26.9, lambda: round_js(lambda s: check("round: ◎ shown with Overwatch off, inside the circle",
                                               s["pinbtn"] is not None and inside(s, "pinbtn", "zoom"), s)))
+
+    def touch_scroll():
+        """A finger drag scrolls a Settings tab (QScroller), as on the Pi's touch screen."""
+        from PySide6.QtCore import QPoint
+
+        from squawk.dialog import SettingsDialog
+        timer.stop()  # the waits below must not run later steps
+        side = int(min(w.width(), w.height()) / 1.5)
+        dlg = SettingsDialog(w.settings, w)
+        dlg.resize(side, side)
+        dlg.show()
+        dlg.tabs.setCurrentIndex(1)  # Overwatch: taller than the dialog
+        QTest.qWait(400)
+        sc = dlg.tabs.widget(1)
+        vp, bar, dev = sc.viewport(), sc.verticalScrollBar(), QTest.createTouchDevice()
+        p = QPoint(vp.width() - 40, vp.height() - 30)
+        QTest.touchEvent(vp, dev).press(0, p, vp)
+        for i in range(1, 16):
+            QTest.qWait(16)
+            QTest.touchEvent(vp, dev).move(0, p - QPoint(0, 14 * i), vp)
+        QTest.touchEvent(vp, dev).release(0, p - QPoint(0, 210), vp)
+        QTest.qWait(800)
+        check("round: a finger drag scrolls the Settings tab", bar.maximum() > 0 and bar.value() > 0,
+              (bar.value(), bar.maximum()))
+        dlg.close()
+        timer.start()
+
+    def confirm_leave():
+        """Leave round screen mode asks first (on a round display there's no way back by touch)."""
+        seen = {}
+
+        def answer():
+            box = app.activeModalWidget()
+            if box:
+                g, c = box.geometry(), w.mapToGlobal(w.rect().center())
+                seen["far"] = max(((x - c.x()) ** 2 + (y - c.y()) ** 2) ** 0.5
+                                  for x in (g.left(), g.right()) for y in (g.top(), g.bottom()))
+                seen["buttons"] = [b.text() for b in box.buttons()]
+                box.grab().save(f"{SHOTS}/r7-leave.png")
+                next(b for b in box.buttons() if b.text() == "Stay").click()
+        timer.stop()
+        QTimer.singleShot(300, answer)
+        w._confirm_leave_round()
+        timer.start()
+        check("round: Leave round screen mode asks first, inside the circle; Stay keeps the mode",
+              w.settings.round_screen and seen.get("far", 999) <= 360 and "Leave" in seen.get("buttons", []), seen)
+    at(26.92, touch_scroll)
     at(26.95, lambda: settings_check(int(min(w.width(), w.height()) / 1.5), "round"))  # as _open_settings
+    at(26.97, confirm_leave)
     at(27, lambda: w._leave_round())
     at(28, lambda: round_js(lambda s: check("leaving round mode brings the toolbar back",
                                               w.toolbar.isVisible() and not s["round"], s)))
@@ -685,6 +785,10 @@ elif mode == "outage":
                                     check("nothing pruned during outage", s["count"] == ctx["c0"]),
                                     shot("4-outage-stale"))))
     at(43, lambda: log("status:", w.status_label.text(), "backoff delay", w.backoff.delay))
+    # Tiles that failed while offline: Leaflet never asks for them again by itself.
+    at(44, lambda: js("""const t = [...document.querySelectorAll('.leaflet-tile')];
+                         t.forEach((i) => { i.dataset.failed = 1; i.dispatchEvent(new Event('error')); });
+                         return t.length;""", lambda n: ctx.update(tiles=n)))
     ctx_recover = {}
 
     def poll_recover():
@@ -695,7 +799,11 @@ elif mode == "outage":
     at(100, lambda: state(lambda s: (
         check("recovers without restart", w.error is None and s["stale"] == 0 and s["notice"] is None,
               f"recovered at {ctx_recover.get('t')} s; {s}"),
-        shot("5-recovered"))))
+        shot("5-recovered"),
+        js("""return [document.querySelectorAll('.leaflet-tile').length,
+                      document.querySelectorAll('.leaflet-tile[data-failed]').length];""",
+           lambda r: check("failed map tiles are loaded again", ctx["tiles"] and r[0] and not r[1],
+                           f"{ctx['tiles']} failed; now [tiles, still failed] = {r}")))))
     END = 101
 
 # ------------------------------------------------------------------ perf (2000 aircraft)
@@ -742,6 +850,7 @@ elif mode == "radar":
       return {n: st.length, rt: st.filter(e => e.el.classList.contains('rt')).length,
               svg: st.filter(e => e.el.querySelector('svg')).length,
               radar: cl.contains('radar'), black: cl.contains('bg-black'), dark: cl.contains('bg-dark'),
+              clear: cl.contains('bg-clear'), mapBg: getComputedStyle(d.map.getContainer()).backgroundColor,
               tiles: d.map.hasLayer(d.tiles), tileImgs: document.querySelectorAll('.leaflet-tile').length,
               coast: d.Scope.loaded(), attrib: document.querySelector('.leaflet-control-attribution').textContent,
               style: App.stats().style};"""
@@ -832,7 +941,21 @@ elif mode == "radar":
         const px = x.getImageData(0, 0, c.width, c.height).data; let lit = 0;
         for (let i = 3; i < px.length; i += 16) if (px[i] > 0) lit++;
         return lit;""", lambda n: check("scope canvas empty in map look", n == 0, n)))
-    END = 19
+    # Transparent background: the window gets its alpha channel only at start (MainWindow), so
+    # until a restart the page shows the black scope; see_through = True stands in for the restart.
+    at(19, lambda: (setattr(w.settings, "radar_background", "transparent"), w.radar_action.setChecked(True)))
+    at(19.7, lambda: look(lambda r: check("transparent before a restart: black scope", r["black"]
+                                         and not r["clear"] and not r["tiles"], r)))
+    at(20, lambda: (setattr(w, "see_through", True), w._apply_display()))
+    at(20.7, lambda: look(lambda r: (
+        check("transparent scope: clear map, coastlines, no tiles", r["clear"] and not r["black"]
+              and r["mapBg"] == "rgba(0, 0, 0, 0)" and not r["tiles"] and r["tileImgs"] == 0
+              and r["coast"] and "Natural Earth" in r["attrib"], r),
+        shot("radar-5-transparent"))))
+    at(21, lambda: w.radar_action.setChecked(False))
+    at(21.5, lambda: check("translucent window, map look: chrome keeps a background",
+                           "palette(window)" in w.statusBar().styleSheet(), w.statusBar().styleSheet()))
+    END = 22
 
 # ------------------------------------------------------------------ live source
 elif mode == "live":

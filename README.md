@@ -111,7 +111,8 @@ radar view, and right-click a spot to place the Overwatch pin (`Ctrl+O` turns it
   ACC, New York Center; Europe and North America, positions approximate to the town) and
   switch as you pan; beyond 800 nm from any centre there are none. In Settings you can choose a dimmed dark map or a
   black scope with only coastlines and borders (no map tiles are downloaded then), and turn
-  the rings off. Everything else (panning, search, details, routes) works the same.
+  the rings off. On Linux there is also *Transparent*: coastlines only, and the desktop shows
+  through behind the scope (with a compositor such as Hyprland, KDE or GNOME; after a restart). Everything else (panning, search, details, routes) works the same.
 - **Overwatch** (`Ctrl+O` or the toolbar button) watches a spot for you, e.g. your home:
   1. Right-click the map where you want the pin. Squawk watches the circle around it
      (the *watch circle*, radius in Settings, default 25 nm).
@@ -225,6 +226,7 @@ Everything else (sources, map, radar view, proxy, privacy settings) is the same 
 | Secrets with `keyring` | Secret Service (KWallet, GNOME Keyring) | Windows Credential Manager |
 | Uninstall keeps | `~/.config/Squawk/` | `%APPDATA%\Squawk\Squawk.ini` |
 | Throwaway profile | `SQUAWK_PROFILE_DIR=DIR` (or `XDG_*`) | `SQUAWK_PROFILE_DIR=DIR` only |
+| Transparent radar background | yes, with a compositor | not available (Qt needs a window without title bar) |
 
 ### Running from the source tree
 

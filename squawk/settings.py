@@ -142,7 +142,10 @@ class Settings:
 
     # ------------------------------------------------------------ display
     STYLES = ("map", "radar")
-    RADAR_BACKGROUNDS = ("dark", "black")
+    if sys.platform == "win32":  # Windows has window transparency only without a title bar
+        RADAR_BACKGROUNDS = ("dark", "black")
+    else:
+        RADAR_BACKGROUNDS = ("dark", "black", "transparent")
 
     @property
     def style(self) -> str:
