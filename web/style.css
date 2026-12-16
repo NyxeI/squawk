@@ -237,6 +237,12 @@ body { font: 13px/1.35 system-ui, "Noto Sans", "DejaVu Sans", sans-serif; color:
 .round #p-fields td { padding-right: 4px; }
 .round #tip { left: 50%; right: auto !important; transform: translateX(-50%); max-width: 55vmin; }
 
+/* ================================================================ desktop widget (body.widget)
+   The page in a small window (squawk/widget.py) showing the whole watch circle. Only the map
+   and its credit (OSM licence): no panel, status, messages or buttons. */
+.widget #panel, .widget #band, .widget #ow-status, .widget #toast, .widget #notice,
+.widget #alt-legend, .widget #tip, .widget .leaflet-top { display: none !important; }
+
 /* ================================================================ bottom bar (body.bar)
    Settings → Display → Details panel, normal screen only. Laid out like a flight progress strip:
    photo, then who it is (callsign, route), then the key figures in boxes over the other fields,

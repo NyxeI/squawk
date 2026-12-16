@@ -13,7 +13,7 @@ import zlib
 from pathlib import Path
 
 from PySide6.QtCore import QObject, QPoint, QRunnable, QThreadPool, QTimer, Qt, Signal
-from PySide6.QtGui import QDesktopServices, QIcon, QKeySequence, QShortcut
+from PySide6.QtGui import QAction, QDesktopServices, QIcon, QKeySequence, QShortcut
 from PySide6.QtWebChannel import QWebChannel
 from PySide6.QtWebEngineCore import QWebEnginePage, QWebEngineProfile, QWebEngineSettings
 from PySide6.QtWebEngineWidgets import QWebEngineView
@@ -26,11 +26,12 @@ from squawk.bridge import Bridge
 from squawk.dialog import SettingsDialog, chrome_qss, overlay_style
 from squawk.settings import Settings, profile_dir
 from squawk.sources import SOURCES, Source, SourceError, make_source
-from squawk.sources.base import PROXY, chromium_proxy_flag, coarse_query
+from squawk.sources.base import PROXY, chromium_proxy_flag, coarse_query, distance_nm
 from squawk.sources.mock import MockSource
 from squawk.sources.photos import PROVIDERS as PHOTO_PROVIDERS, MockPhotos
 from squawk.sources.routes import MockRoutes, RouteLookup, is_route_callsign, route_plausible
 from squawk.webscheme import HOME, SCHEME, WebSchemeHandler, is_home, register_scheme
+from squawk.widget import IconWindow, WidgetWindow
 
 log = logging.getLogger("squawk")
 ROOT = Path(__file__).resolve().parent.parent
@@ -45,6 +46,22 @@ def area_query(view: dict, overwatch: dict):
         lat, lon = overwatch["pin"]
         return coarse_query(lat, lon, float(overwatch["radius_nm"]))
     return coarse_query(view["lat"], view["lon"], min(view["radius_nm"], 250.0))
+
+
+# Overwatch's "Track first" triggers; keep in sync with OW_TRIGGERS in web/app.js.
+TRIGGER_TESTS = {"military": lambda a: a.get("military"), "fastjet": lambda a: a.get("category") == "A6",
+                 "supersonic": lambda a: (a.get("mach") or 0) >= 1, "emergency": lambda a: a.get("emergency")}
+
+
+def widget_alerts(aircraft: list, overwatch: dict) -> set:
+    """Hexes of fresh aircraft inside the watch circle that match a trigger: they make the passive
+    widget pop up. Worked out here, not in the page, so it also works while the page is hidden."""
+    if not overwatch["on"]:
+        return set()
+    (lat, lon), r = overwatch["pin"], overwatch["radius_nm"]
+    return {a["hex"] for a in aircraft
+            if any(TRIGGER_TESTS[t](a) for t in overwatch["triggers"]) and (a.get("seen_s") or 0) < 30
+            and distance_nm(lat, lon, a["lat"], a["lon"]) <= r}
 
 
 # Zoomed out past the 250 nm the area APIs return, the map shows a sample of a world snapshot.
@@ -187,6 +204,13 @@ class MainWindow(QMainWindow):
         self.photo_providers: dict = {}  # key -> provider (one rate limiter each)
         self.photo_cache: dict[tuple[str, str], tuple[float, dict | None]] = {}  # (provider, hex)
         self.source: Source = self._create_source(self.settings.source)
+        # Desktop widget (squawk/widget.py): made on first use, so their translucency is set
+        # before they are first shown. alerts = what makes a passive widget pop up.
+        self.in_widget = False
+        self.widget_win: WidgetWindow | None = None
+        self.icon_win: IconWindow | None = None
+        self.alerts: set[str] = set()
+        self.hide_timer = QTimer(self, singleShot=True, interval=5000, timeout=self._show_widget_or_icon)
 
         self._build_ui()
         self._build_web()
@@ -258,7 +282,14 @@ class MainWindow(QMainWindow):
         self.ow_action.setToolTip("Watch the circle around the pin and track the closest "
                                   "aircraft in it (Ctrl+O). Right-click the map to place the pin.")
         self.ow_action.toggled.connect(self._on_overwatch_toggled)
+        tb.addAction("Widget", lambda: self.set_widget_mode(True)).setToolTip(
+            "Shrink Squawk to the watch circle in a small window in the screen corner")
         tb.addAction("Settings…", self._open_settings)
+        self.passive_action = QAction("Only on alerts", self, checkable=True,
+                                      checked=self.settings.widget_passive)
+        self.passive_action.setShortcut(QKeySequence("Ctrl+M"))
+        self.passive_action.toggled.connect(self._on_passive_toggled)
+        self.addAction(self.passive_action)
         self.addAction(self.radar_action)  # keep Ctrl+R / Ctrl+O working while the toolbar is hidden
         self.addAction(self.ow_action)
 
@@ -346,6 +377,8 @@ class MainWindow(QMainWindow):
                'display': self._display()}
         self.call("init", cfg)
         self._apply_overwatch()
+        if self.in_widget:
+            self._widget_clicks(True)
 
     def _on_view_changed(self, v: dict):
         first, self.view = self.view is None, v
@@ -451,6 +484,13 @@ class MainWindow(QMainWindow):
         """Show aircraft on the map. A wide update replaces the whole set on the page."""
         self.error = None
         self.last_update = time.monotonic()
+        self.alerts = widget_alerts(aircraft, self.settings.overwatch)
+        if self.in_widget and self.settings.widget_passive:  # before the page: its lock-on looks up the route
+            if self.alerts:
+                self.hide_timer.stop()
+                self._show_widget_or_icon()
+            elif self.widget_win.isVisible() and not self.hide_timer.isActive():
+                self.hide_timer.start()  # gone: back to the icon in 5 s
         self._remember(aircraft)
         for h in [h for h, t in self.known_at.items() if self.last_update - t > self.KNOWN_TTL_S]:
             del self.known[h], self.known_at[h]
@@ -538,7 +578,10 @@ class MainWindow(QMainWindow):
         """settings.display for the page; until a restart makes the window translucent, a
         transparent background shows as the black scope (an opaque window would show white)."""
         d = self.settings.display
-        if d["background"] == "transparent" and not self.see_through:
+        d["widget"] = self.in_widget
+        if self.in_widget:  # the widget window is always translucent; it is not a round screen
+            d.update(round=False, details="side")
+        elif d["background"] == "transparent" and not self.see_through:
             d["background"] = "black"
         return d
 
@@ -625,6 +668,9 @@ class MainWindow(QMainWindow):
         s = self.settings
         keys, ow, proxy = (s.opensky_credentials, s.adsblol_key), s.overwatch, s.proxy
         dlg.save(s)
+        if self.widget_win:
+            self.widget_win.setFixedSize(s.widget_size, s.widget_size)
+        self.passive_action.setChecked(s.widget_passive)
         self._apply_display()
         self._apply_overwatch()
         if s.proxy != proxy:
@@ -642,13 +688,95 @@ class MainWindow(QMainWindow):
             self.poll_timer.stop()
             self.request_fetch()
 
+    # ------------------------------------------------------------ desktop widget
+    def start(self):
+        """Show the app the way it was left: full window or widget."""
+        if self.settings.widget_on and self.settings.overwatch_pin is not None:
+            self.set_widget_mode(True)
+        else:
+            self.show()
+
+    def set_widget_mode(self, on: bool):
+        """Run as the widget (the watch circle in a small window) or as the full window.
+        The same page moves between the two windows, so nothing is fetched twice."""
+        if on == self.in_widget:
+            return
+        if on and self.settings.overwatch_pin is None:
+            self.call("toast", "Right-click the map to place the Overwatch pin first")
+            return
+        self.in_widget = self.settings.widget_on = on
+        # With the main window hidden, only Quit and closing the widget (Floating.closed) end the
+        # app, not Qt's last-window rule (which may not count the widget's Tool windows).
+        QApplication.setQuitOnLastWindowClosed(not on)
+        if on:
+            self._apply_display()  # first: Overwatch going on must not start a lock-on zoom animation
+            if self.widget_win is None:
+                self.widget_win, self.icon_win = WidgetWindow(self.settings), IconWindow(self.settings)
+                for w in (self.widget_win, self.icon_win):
+                    w.addAction(self.passive_action)  # Ctrl+M where the focus is
+                    w.menuRequested.connect(lambda pos, w=w: self._widget_menu(w, pos))
+                    w.closed.connect(self._quit)
+            self.ow_action.setChecked(True)  # the widget shows the watch circle
+            self.widget_win.layout().addWidget(self.takeCentralWidget())
+            self.page.setBackgroundColor(Qt.transparent)  # the transparent radar shows the desktop
+            self.hide()
+            self._show_widget_or_icon()
+        else:
+            self._widget_clicks(False)
+            self.hide_timer.stop()
+            self.widget_win.hide()
+            self.icon_win.hide()
+            self.setCentralWidget(self.webview)
+            self.page.setBackgroundColor(Qt.transparent if self.see_through else Qt.white)
+            self.show()
+        self.settings.sync()
+        self._apply_display()
+
+    def _show_widget_or_icon(self):
+        """The widget, or in passive mode the headset icon until an alert is in the circle."""
+        if not self.in_widget:
+            return
+        show, hide = self.widget_win, self.icon_win
+        if self.settings.widget_passive and not self.alerts:
+            show, hide = hide, show
+        show.show_placed()
+        hide.hide()
+        self._widget_clicks(True)
+
+    def _widget_clicks(self, on: bool):
+        """In the widget, clicks move the window or open its menu instead of reaching the page.
+        The view's input widget exists only once it was shown, and a new page process may bring
+        a new one: so this runs on every show and page load (installing twice is harmless)."""
+        if proxy := self.webview.focusProxy():
+            (proxy.installEventFilter if on else proxy.removeEventFilter)(self.widget_win)
+
+    def _on_passive_toggled(self, on: bool):
+        self.settings.widget_passive = on
+        self.settings.sync()
+        self.hide_timer.stop()
+        self._show_widget_or_icon()
+
+    def _widget_menu(self, win, pos):
+        m = QMenu(win)  # a Wayland pop-up needs its own window as parent
+        m.setAttribute(Qt.WA_DeleteOnClose)
+        overlay_style(m)
+        m.addAction(self.passive_action)
+        m.addAction("Open full window", lambda: self.set_widget_mode(False))
+        m.addSeparator()
+        m.addAction("Quit", self._quit)
+        m.popup(pos)
+
+    def _quit(self):
+        self.settings.sync()
+        QApplication.quit()
+
     # ------------------------------------------------------------ flight history
     HISTORY_TTL_S = 300
 
     def _on_selected(self, hex_: str, auto: bool = False):
         self.selected = hex_
-        if not hex_:
-            return
+        if not hex_ or (self.in_widget and not self.widget_win.isVisible()):
+            return  # a hidden passive widget shows none of it: no route, photo or history requests
         self._lookup_route(hex_)
         self._lookup_photo(hex_)
         cached = self.history.get(hex_)
@@ -879,5 +1007,5 @@ def main(argv=None) -> int:
     app.setApplicationVersion(__version__)
     app.setDesktopFileName("squawk")
     win = MainWindow(args)
-    win.show()
+    win.start()
     return app.exec()

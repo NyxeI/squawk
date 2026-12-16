@@ -57,12 +57,12 @@ jobs:
           S="$RUNNER_TEMP/ui"  # native path on both runners (Git-Bash mktemp isn't on Windows)
           mkdir -p "$S"
           SQUAWK_PROFILE_DIR=$S/profile PYTHONPATH=. python tools/ui_checks.py interaction "$S"
-      - name: UI checks (round screen, security)
+      - name: UI checks (round screen, desktop widget, security)
         if: ${{ !cancelled() }}  # also when interaction failed: these check other things
         shell: bash
         run: |
           rc=0  # run every mode, then fail if any failed
-          for m in round security; do
+          for m in round widget security; do
             S="$RUNNER_TEMP/ui-$m"
             mkdir -p "$S"
             SQUAWK_PROFILE_DIR=$S/profile PYTHONPATH=. python tools/ui_checks.py $m "$S" || rc=1

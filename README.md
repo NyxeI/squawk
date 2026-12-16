@@ -33,6 +33,8 @@ emergency, and Squawk shows such aircraft in red.*
   area control centre, on a dimmed map or a black scope.
 - **Overwatch:** watches a spot for you and locks on to the closest aircraft, or first to a
   military jet or an emergency if you ask it to.
+- **Desktop widget:** the watch circle in a small window in the screen corner, or a
+  headset icon at the edge that turns into the widget when a military jet or an emergency comes by.
 - **What a squawk means:** hover a code to see who assigns it in that region (UK, Germany,
   Europe, USA).
 - **Round screens:** a layout for 720×720 round displays, made for a kiosk on a Raspberry Pi.
@@ -152,6 +154,42 @@ radar view, and right-click a spot to place the Overwatch pin (`Ctrl+O` turns it
   Privacy: the pin is stored only in your settings file. Servers see the same blurred area
   as for normal browsing, and the inner circles and triggers cost no extra requests (they
   only look at aircraft already loaded).
+- **Desktop widget** (the toolbar's *Widget* button, needs an Overwatch pin): Squawk shrinks
+  to a small square window in the bottom-right corner that shows the whole watch circle, pin in
+  the middle, in the app's look (map, or radar on any of its backgrounds). The view never moves or zooms: the aircraft Overwatch tracks is highlighted with its
+  trail and route, nothing else is shown. Drag it with the mouse; right-click for its menu
+  (*Only on alerts*, *Open full window*, *Quit*). Squawk starts the way you left it.
+  - **Only on alerts** (`Ctrl+M`, or *Settings → Overwatch → Widget shows*): the widget waits as
+    a small headset icon at the right edge of the screen and pops up while an aircraft
+    matching *Track first* (military, fast jet, supersonic, emergency) is inside the watch
+    circle; 5 s after it leaves, it is the icon again. Click the icon, then `Ctrl+M`, to
+    show the widget all the time.
+  - *Settings → Overwatch → Widget size*: 160–800 px (default 320).
+  - On Windows and X11, Squawk places the widget and remembers where you drag it. On Wayland
+    the compositor decides where windows go, so add a window rule. Hyprland (Lua config):
+
+    ```lua
+    -- Squawk's desktop widget and its headset icon: floating on every workspace,
+    -- not taking the keyboard when they pop up
+    hl.window_rule({
+        name = "squawk_widget",
+        match = { class = "squawk", title = "^Squawk (widget|icon)$" },
+        float = true, pin = true, no_initial_focus = true,
+    })
+    hl.window_rule({
+        name = "squawk_widget_corner",
+        match = { class = "squawk", title = "^Squawk widget$" },
+        move = { "monitor_w-window_w-20", "monitor_h-window_h-20" },
+    })
+    hl.window_rule({
+        name = "squawk_icon_edge",
+        match = { class = "squawk", title = "^Squawk icon$" },
+        move = { "monitor_w-window_w-8", "(monitor_h-window_h)*0.5" },
+        border_size = 0, no_shadow = true, no_blur = true,  -- a round button, no frame around it
+    })
+    ```
+
+    Other compositors: match the window titles *Squawk widget* and *Squawk icon*.
 - Source selector, refresh interval, and the last map view are remembered between launches.
 - **Round screen** (*Settings… → Display*), for round displays such as a 720×720 panel in a
   kiosk. The toolbar and status bar are hidden; a ☰ button at the top opens a menu with the
@@ -227,6 +265,7 @@ Everything else (sources, map, radar view, proxy, privacy settings) is the same 
 | Uninstall keeps | `~/.config/Squawk/` | `%APPDATA%\Squawk\Squawk.ini` |
 | Throwaway profile | `SQUAWK_PROFILE_DIR=DIR` (or `XDG_*`) | `SQUAWK_PROFILE_DIR=DIR` only |
 | Transparent radar background | yes, with a compositor | not available (Qt needs a window without title bar) |
+| Desktop widget position, on top | X11: placed by Squawk; Wayland: a compositor rule (see *Desktop widget*) | placed by Squawk, position remembered |
 
 ### Running from the source tree
 

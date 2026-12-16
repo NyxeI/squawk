@@ -289,6 +289,17 @@ class SettingsDialog(QDialog):
             self.ow_clear, ("" if has_pin else "No pin placed yet. ") +
             "The pin is stored only on this computer; servers only see the usual blurred area "
             "around it."))
+        self.widget_size = QSpinBox(suffix=" px", minimum=160, maximum=800, singleStep=20)
+        self.widget_size.setValue(settings.widget_size)
+        form.addRow("Widget size", with_note(
+            self.widget_size, "Toolbar → Widget: the watch circle in a small window in the screen corner."))
+        self.widget_passive = QComboBox()
+        self.widget_passive.addItem("Always", False)
+        self.widget_passive.addItem("Only for Track first aircraft", True)
+        self.widget_passive.setCurrentIndex(self.widget_passive.findData(settings.widget_passive))
+        form.addRow("Widget shows", with_note(
+            self.widget_passive, "Otherwise a headset icon waits at the screen edge; the widget pops up "
+                                 "while a Track first aircraft is in the watch circle. Ctrl+M switches."))
 
         # ---- API keys
         form = page("API keys")
@@ -417,6 +428,8 @@ class SettingsDialog(QDialog):
         s.overwatch_centered = self.ow_centered.isChecked()
         s.overwatch_history = self.ow_history.isChecked()
         s.overwatch_triggers = [k for k, cb in self.ow_triggers.items() if cb.isChecked()]
+        s.widget_size = self.widget_size.value()
+        s.widget_passive = self.widget_passive.currentData()
         s.overwatch_circles = [
             {"name": n.text().strip(), "diameter_km": d.value(), "priority": p.isChecked()}
             for n, d, p in self.ow_circles if n.text().strip()]

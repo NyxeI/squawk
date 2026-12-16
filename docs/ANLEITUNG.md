@@ -132,6 +132,25 @@ Unter den Zoomtasten erscheint eine weitere Taste, sobald ein Pin gesetzt ist:
 | Punkt im gestrichelten Kreis | Overwatch aus | Karte auf den Pin zentrieren |
 | Kreis im Rahmen | Overwatch an | Karte bleibt auf dem Pin, statt dem Flugzeug zu folgen |
 
+### Desktop-Widget
+
+Die Taste *Widget* in der Symbolleiste verkleinert Squawk zu einem kleinen Fenster in der rechten
+unteren Bildschirmecke (dafür braucht es einen Pin). Es zeigt den ganzen Beobachtungskreis mit dem
+Pin in der Mitte, im selben Aussehen wie die App (Karte oder Radaransicht); die Karte bewegt und
+zoomt sich nicht. Das Flugzeug, das Overwatch verfolgt, ist
+mit Flugweg und Route hervorgehoben.
+
+- **Verschieben:** mit der Maus ziehen.
+- **Menü:** Rechtsklick: *Only on alerts* (nur bei Alarm), *Open full window* (zurück zum normalen
+  Fenster), *Quit* (beenden).
+- **Only on alerts** (`Strg+M`): Das Widget wartet als kleines Headset-Symbol am rechten
+  Bildschirmrand. Es erscheint, solange ein unter *Track first* angehaktes Flugzeug (z. B. Militär
+  oder ein Notfall) im Kreis ist, und wird 5 s nachdem es den Kreis verlassen hat wieder zum Symbol.
+  Symbol anklicken, dann `Strg+M`, und das Widget bleibt immer sichtbar.
+- Squawk startet so, wie du es verlassen hast: als Widget oder als normales Fenster.
+- Unter Linux mit Wayland (z. B. Hyprland) bestimmt der Desktop, wo Fenster erscheinen: Ohne
+  Fensterregel landet das Widget mit Rahmen in der Bildschirmmitte. Die Regel steht in der README.
+
 ## Menüs
 
 ### Symbolleiste und Statuszeile
@@ -143,6 +162,7 @@ Unter den Zoomtasten erscheint eine weitere Taste, sobald ein Pin gesetzt ist:
 | Suchfeld | Flugzeug suchen |
 | *Radar view* | Radaransicht ein/aus |
 | *Overwatch* | Overwatch ein/aus |
+| *Widget* | Squawk als kleines Fenster in der Bildschirmecke ([Desktop-Widget](#desktop-widget)) |
 | *Settings* | Einstellungen |
 
 Die Statuszeile unten zeigt Anzahl der Flugzeuge, Datenquelle, letzte Aktualisierung und, falls
@@ -186,6 +206,8 @@ Drittel und lassen sich durch Wischen verschieben. Suchfeld und *Refresh* gibt e
 | *Track first* | Vorrang für *Military* (Militär), *Fast jet* (Kampfjets und andere Hochleistungsflugzeuge), *Supersonic* (Überschall), *Emergency* (Notfall) |
 | *Inner circles* | bis zu vier kleinere Kreise um den Pin mit Name und Durchmesser. Flugzeuge darin werden namentlich aufgelistet. *Priority* = Vorrang vor allem anderen. Namen löschen entfernt den Kreis |
 | *Clear the pin* | Pin löschen |
+| *Widget size* | Durchmesser des Desktop-Widgets in Pixeln (Standard 320) |
+| *Widget shows* | *Always* (immer) oder *Only for Track first aircraft* (dazwischen das Headset-Symbol; `Strg+M`) |
 
 **API keys (Zugangsschlüssel):** freiwillig. Kostenlose Schlüssel für adsb.lol und OpenSky erhöhen
 die Zahl der erlaubten Abfragen.

@@ -111,3 +111,37 @@ def test_overwatch_triggers_filtered(tmp_path):
     assert _settings(tmp_path).overwatch_triggers == ["military", "emergency"]
     s.q.setValue("overwatch/triggers", "military,<script>,fastjet")
     assert s.overwatch_triggers == ["military", "fastjet"]
+
+
+def test_widget_alerts_trigger_inside_the_circle():
+    """What makes the passive desktop widget pop up: a Track-first trigger, fresh, in the circle."""
+    pytest.importorskip("PySide6.QtWebEngineWidgets", exc_type=ImportError)
+    from squawk.app import widget_alerts
+    ow = {"on": True, "pin": (50.0, 8.0), "radius_nm": 10, "triggers": ["military", "emergency"]}
+    base = dict(military=False, emergency=False, category="A3", mach=None, seen_s=0.0, lon=8.0)
+    ac = [dict(base, hex="a1", lat=50.1, military=True),     # 6 nm: inside
+          dict(base, hex="a2", lat=50.3, military=True),     # 18 nm: outside
+          dict(base, hex="a3", lat=50.1),                    # civil
+          dict(base, hex="a4", lat=50.05, emergency=True),
+          dict(base, hex="a5", lat=50.05, category="A6"),    # fast jet: not ticked here
+          dict(base, hex="a6", lat=50.05, mach=1.2),         # supersonic: not ticked here
+          dict(base, hex="a7", lat=50.05, military=True, seen_s=45.0)]  # stale (page greys it)
+    assert widget_alerts(ac, ow) == {"a1", "a4"}
+    assert widget_alerts(ac, dict(ow, triggers=["fastjet", "supersonic"])) == {"a5", "a6"}
+    assert widget_alerts(ac, dict(ow, triggers=[])) == set()
+    assert widget_alerts(ac, dict(ow, on=False, pin=None)) == set()
+
+
+def test_widget_settings_roundtrip_and_clamping(tmp_path):
+    s = _settings(tmp_path)
+    assert (s.widget_on, s.widget_passive, s.widget_size, s.window_pos("widget")) == (False, False, 320, None)
+    s.widget_on, s.widget_passive, s.widget_size = True, True, 5000
+    s.set_window_pos("icon", 1748, -3)
+    s.sync()
+    s2 = _settings(tmp_path)
+    assert (s2.widget_on, s2.widget_passive, s2.widget_size) == (True, True, 800)
+    assert s2.window_pos("icon") == (1748, -3) and s2.window_pos("widget") is None
+    s2.widget_size = 10
+    assert s2.widget_size == 160
+    s2.q.setValue("widget/widget_pos", "12,abc")
+    assert s2.window_pos("widget") is None
