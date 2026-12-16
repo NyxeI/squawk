@@ -106,6 +106,7 @@ def settle(ms):
 def settings_check(side, tag):
     """Settings window at SIDE px (round screens: 480): every tab narrower than its scroll area,
     or controls end up under the scrollbar; labels level with their control."""
+    from PySide6.QtGui import QFontInfo
     from PySide6.QtWidgets import QFormLayout
 
     from squawk.dialog import SettingsDialog
@@ -137,7 +138,8 @@ def settings_check(side, tag):
                     skew[lab.text()] = dy
         dlg.grab().save(f"{SHOTS}/settings-{tag}-{i}.png")
     check(f"settings {side} px: no tab wider than its scroll area, tab bar fits",
-          not over and dlg.tabs.tabBar().sizeHint().width() <= dlg.tabs.width(), over)
+          not over and dlg.tabs.tabBar().sizeHint().width() <= dlg.tabs.width(),
+          {**over, "font": QFontInfo(dlg.font()).family()})  # the font Qt really drew with
     check(f"settings {side} px: row labels level with their control", not skew, skew)
     check(f"settings {side} px: a new tab fades and slides in, then settles under its underline",
           all(m == (True, True, 0, True) for m in motion.values()), motion)

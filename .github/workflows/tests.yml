@@ -26,6 +26,10 @@ jobs:
     env:
       QT_QPA_PLATFORM: offscreen
       QTWEBENGINE_CHROMIUM_FLAGS: --disable-gpu
+      # Offscreen Qt on Windows reads fonts only from here (FreeType, no system font lookup); without
+      # them every glyph is a 1 em box and the round-screen layouts overflow.
+      QT_QPA_FONTDIR: ${{ startsWith(matrix.os, 'windows') && 'C:\Windows\Fonts' || '' }}
+      QT_FORCE_STDERR_LOGGING: 1  # Qt warnings in the log; on Windows they go to the debugger otherwise
     steps:
       - uses: actions/checkout@v4
         with:
