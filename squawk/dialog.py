@@ -228,6 +228,10 @@ class SettingsDialog(QDialog):
         self.animations = QCheckBox("On", checked=settings.animations)
         form.addRow("Animations", with_note(
             self.animations, "Turn off on slow hardware, e.g. a Raspberry Pi."))
+        self.smooth = QCheckBox("On", checked=settings.smooth)
+        form.addRow("Smooth movement", with_note(
+            self.smooth, "Moves aircraft between updates from their speed and track. Uses more "
+                         "CPU; leave off on a Raspberry Pi."))
 
         # ---- Overwatch
         form = page("Overwatch")
@@ -407,6 +411,7 @@ class SettingsDialog(QDialog):
         s.round_screen = self.round.isChecked()
         s.details = self.details.currentData()
         s.animations = self.animations.isChecked()
+        s.smooth = self.smooth.isChecked()
         s.overwatch_radius = self.ow_radius.value()
         s.overwatch_zoom = self.ow_zoom.value()
         s.overwatch_centered = self.ow_centered.isChecked()

@@ -169,6 +169,11 @@ radar view, and right-click a spot to place the Overwatch pin (`Ctrl+O` turns it
   on it). Turn them off on slow hardware such as a Raspberry Pi. They also stay off when
   your system asks for reduced motion, where the web view can see that setting (Windows,
   usually not Linux).
+- **Smooth movement** (*Settings… → Display*, off by default): between two updates, aircraft
+  keep flying along their track at their reported speed instead of jumping every few seconds
+  (zoomed out, every minute). The next update puts each one back on its reported position, so
+  an aircraft in a turn jumps a little then. Trail, details and Overwatch always use the
+  reported positions. It costs CPU: leave it off on a Raspberry Pi.
 
 ## Install
 

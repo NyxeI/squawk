@@ -1,6 +1,6 @@
 # Squawk — project status
 
-Last updated: **2026-12-16** (review fixes on branch `review-fixes`, not merged; before that 2026-12-09, release v0.8.0: details as a bottom bar laid out like a flight strip, zoomed-out world sample from OpenSky, pin centring keeps the zoom, opaque Settings dropdowns, × closes the details with Overwatch on; before that release v0.7.3: a changed Tracking zoom ends the user's zoom; before that release v0.7.2: Overwatch keeps the user's zoom, subtle animations, route lookup for aircraft missing from the last poll, README intro + screenshots; before that release v0.7.1: Settings window rebuilt as tabs; before that release v0.7.0: round screen, Pi support, Overwatch Centred + ◎ ⌖ buttons, grayscale controls; its last parts were the review fixes: ⌖ keeps a tapped pick, round-screen Centred/overlay fixes, menu font, history cache, page crash reload, dead code removed; before that UI polish: one overlay style incl. Settings window, dark radar chrome, round key figures; Overwatch *Centred* option; before that ◎ centre-on-pin button, shown only with Overwatch off; before that icon direction without track + Overwatch follows a tapped aircraft, commit 52a053c; round-screen mode + standby re-centring, commit d29ad28; Raspberry Pi OS bullseye support, commit 27b1efe; release v0.6.1: Overwatch inner circles + triggers; before that v0.6.0: Overwatch mode and regional squawk meanings; before that v0.5.0, hover explanations in the details panel; the 3D work is stashed as `stash@{0}` "view-3d wip 2", restore with `git switch view-3d && git stash pop`). Before that: 2026-12-03, fifth session (details panel, altitude trail, photos; release v0.4.0). Version **0.8.0**, public remote
+Last updated: **2026-12-16** (smooth movement on branch `smooth-movement`, from `review-fixes`; review fixes on branch `review-fixes`, not merged; before that 2026-12-09, release v0.8.0: details as a bottom bar laid out like a flight strip, zoomed-out world sample from OpenSky, pin centring keeps the zoom, opaque Settings dropdowns, × closes the details with Overwatch on; before that release v0.7.3: a changed Tracking zoom ends the user's zoom; before that release v0.7.2: Overwatch keeps the user's zoom, subtle animations, route lookup for aircraft missing from the last poll, README intro + screenshots; before that release v0.7.1: Settings window rebuilt as tabs; before that release v0.7.0: round screen, Pi support, Overwatch Centred + ◎ ⌖ buttons, grayscale controls; its last parts were the review fixes: ⌖ keeps a tapped pick, round-screen Centred/overlay fixes, menu font, history cache, page crash reload, dead code removed; before that UI polish: one overlay style incl. Settings window, dark radar chrome, round key figures; Overwatch *Centred* option; before that ◎ centre-on-pin button, shown only with Overwatch off; before that icon direction without track + Overwatch follows a tapped aircraft, commit 52a053c; round-screen mode + standby re-centring, commit d29ad28; Raspberry Pi OS bullseye support, commit 27b1efe; release v0.6.1: Overwatch inner circles + triggers; before that v0.6.0: Overwatch mode and regional squawk meanings; before that v0.5.0, hover explanations in the details panel; the 3D work is stashed as `stash@{0}` "view-3d wip 2", restore with `git switch view-3d && git stash pop`). Before that: 2026-12-03, fifth session (details panel, altitude trail, photos; release v0.4.0). Version **0.8.0**, public remote
 https://github.com/NyxeI/squawk. Releases: **v0.1** (MVP + flight routes) and **v0.2.0**
 (privacy & hardening, merged from branch `hardening`), **v0.3.0** (radar view, Windows support), **v0.3.1** (`squawk://` exact-path rule, found by Windows CI),
 **v0.4.0** (more aircraft details, altitude-coloured trail, optional photos), **v0.5.0** (field explanations on hover, recent trace + smoothed trail), **v0.6.0** (Overwatch, squawk meanings per region), **v0.6.1** (Overwatch inner circles + triggers), **v0.7.0** (round screen, Raspberry Pi OS bullseye, Overwatch Centred and ◎ ⌖ buttons, grayscale controls, review fixes), **v0.7.1** (Settings window in tabs), **v0.7.2** (Overwatch keeps the user's zoom, subtle animations, route lookup fix), **v0.7.3** (a changed Tracking zoom ends the user's zoom), **v0.8.0** (details as a bottom bar / flight strip, zoomed-out world sample, pin centring keeps the zoom, opaque dropdowns, × with Overwatch).
@@ -30,6 +30,38 @@ started. The user has run the app and said it "looks good already".
 | Details panel restyled after user feedback ("less AI generated"): flat black, white text, bundled JetBrains Mono (OFL), same in both looks | done 2026-12-03, released in v0.3.0 |
 | **Windows support** next to Linux: `install.ps1`, Start menu `.ico`, taskbar ID, no chmod on Windows, `SQUAWK_PROFILE_DIR`, Windows-path refusal in `squawk://`, `.gitattributes`, CI matrix Linux + Windows, README platform table | done 2026-12-03, released in v0.3.0, **not yet run on Windows** |
 | **Privacy & hardening** (branch `hardening`): blurred area queries, UA without URL, proxy (fail closed), no cookies/storage/permissions, `squawk://` page without file access, CSP, HTTPS-only/no redirects/20 MB cap, input caps, keyring secrets, remember-position toggle, SECURITY.md | done 2026-12-03, released in v0.2.0 |
+
+## Smooth movement (2026-12-16, branch `smooth-movement` from `review-fixes`, not merged)
+
+- Picked from the review: dead reckoning between polls, as a setting, **off by default** (user).
+  Settings → Display → *Smooth movement* (`display/smooth`) → `display()["smooth"]` → `setStyle`
+  starts/stops `glide()` (`web/app.js`). Only the markers move, along `track_deg` at `gs_kt` from the
+  reported position, capped at 30 s (90 s in the wide view); stale, on-ground or track-less aircraft
+  stay on their reported position. Trail, details, Overwatch and radar dots keep reported positions.
+  Turned off, every marker goes back at once. `destination()` and `pxPerNm()` are shared helpers now.
+- **Pacing matters more than the maths:** one glide pass with 2,000 aircraft takes ~2 ms, but each
+  step that moves a marker repaints them all (software rendering ~50 ms). The first version (≤ 20
+  steps/s) dropped idle frames at zoom 9 from 60 to ~15 fps. Now a step comes about every pixel an
+  airliner (450 kt) moves, 50 ms–1 s: idle back to 60 fps median at zoom 9 (one ~67 ms frame per
+  step). Pan median 67–83 ms vs 67 ms off (software-rendering noise; one smooth run had a 200.1 ms
+  frame). Not measured on the Pi or a real GPU; the setting note says to leave it off on a Pi.
+- Known limits (`shortcut:` comment): no blending, so an aircraft in a turn snaps on each poll; the
+  trail ends a little behind the marker.
+- **perf mode was broken since v0.8.0:** zoom 6 is past 250 nm, so the world sample thinned the 2,000
+  mock aircraft to ~180 ("~2000 aircraft loaded" failed, also on 3eb2628). perf now replaces
+  `thin_world` with the identity (all 2,000 drawn again) and measures idle frames at zoom 9;
+  `SMOOTH=1` turns the setting on.
+- Checks: pytest 110 (display round trip incl. `smooth`); `interaction` +3 (off: marker on the
+  reported position; on: 10–11 s at 480 kt → 28–30 px east at zoom 10, within 1 px of the prediction;
+  off again: back); `radar` pass. In 3 clean `interaction` runs the known flaky "overwatch locks on"
+  failed once (it runs at 37 s, before the setting is turned on). Not tried in a real window.
+- **Two sessions shared this checkout** (2026-12-16): a parallel session ("transparent radar
+  background") ran `git switch -c see-through-radar` in the same folder after the Kiosk commit, so
+  the CI and STATUS commits landed on `see-through-radar` and its uncommitted edits mixed with these.
+  Sorted out: `review-fixes` fast-forwarded to 8f69894; the shared folder is back on
+  `see-through-radar` with only its own changes (ruff + pytest 111 pass there); this feature was moved
+  to a separate worktree. The mixed state before the split is kept as `refs/backup/shared-tree-2026-12-16`
+  (`git stash apply` that hash to see it; delete the ref when no longer needed).
 
 ## Review fixes (2026-12-16, branch `review-fixes` from `tiles-after-outage`, not merged)
 

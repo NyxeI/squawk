@@ -172,6 +172,7 @@ third and scroll by swiping. There is no search box and no *Refresh* here.
 | *Details panel* | details on the right (*Side panel*), as a bar at the bottom (*full width*) or as a floating card (*floating*) |
 | *Round screen* | round screen mode |
 | *Animations* | animations, better off on a Raspberry Pi |
+| *Smooth movement* | aircraft keep moving between updates, from their speed and track; off by default, leave off on a Raspberry Pi |
 
 **Overwatch**
 

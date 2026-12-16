@@ -174,6 +174,7 @@ Drittel und lassen sich durch Wischen verschieben. Suchfeld und *Refresh* gibt e
 | *Details panel* | Details rechts (*Side panel*), als Leiste unten (*full width*) oder als schwebende Karte (*floating*) |
 | *Round screen* | Rundmodus |
 | *Animations* | Animationen, auf dem Raspberry Pi besser aus |
+| *Smooth movement* | Flugzeuge bewegen sich zwischen den Aktualisierungen weiter, nach Geschwindigkeit und Kurs; anfangs aus, auf dem Raspberry Pi aus lassen |
 
 **Overwatch**
 

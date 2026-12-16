@@ -107,6 +107,8 @@ const App = (() => {
       c.toggle("z-mid", z === 7);
     };
     map.on("zoomend", zoomClass);
+    map.on("zoomstart", () => { zooming = true; });
+    map.on("zoomend", () => { zooming = false; });
     // shortcut: a zoom Leaflet drops mid-animation also counts as the user's; harmless, ⌖ resets it
     map.on("zoomend", () => { if (ow.on && map.getZoom() !== owZoom) ow.userZoom = true; });
     zoomClass();
@@ -182,9 +184,10 @@ const App = (() => {
   // Leader length: distance flown in LEAD_MIN minutes, in screen pixels at the aircraft's latitude.
   function leadPx(d) {
     if (d.on_ground || d.gs_kt == null || d.track_deg == null) return 0;
-    const pxPerNm = 256 * 2 ** map.getZoom() / 21600 / Math.cos(rad(Math.max(-85, Math.min(85, d.lat))));
-    return Math.round(Math.min(LEAD_MAX_PX, d.gs_kt / 60 * LEAD_MIN * pxPerNm));
+    return Math.round(Math.min(LEAD_MAX_PX, d.gs_kt / 60 * LEAD_MIN * pxPerNm(d.lat)));
   }
+  // Screen pixels per nautical mile at this latitude and the current zoom (Web Mercator).
+  const pxPerNm = (lat) => 256 * 2 ** map.getZoom() / 21600 / Math.cos(rad(Math.max(-85, Math.min(85, lat))));
 
   function renderRadar(e) {
     const d = e.d;
@@ -440,6 +443,15 @@ const App = (() => {
     const p1 = rad(a.lat), p2 = rad(b.lat), dp = p2 - p1, dl = rad(b.lon - a.lon);
     const h = Math.sin(dp / 2) ** 2 + Math.cos(p1) * Math.cos(p2) * Math.sin(dl / 2) ** 2;
     return 2 * 3440.065 * Math.asin(Math.min(1, Math.sqrt(h)));
+  }
+
+  // The point nm away from lat/lon on bearing brg (great circle): [lat, lon].
+  function destination(lat, lon, brg, nm) {
+    const d = nm / 3440.065, p1 = rad(lat), t = rad(brg);
+    const p2 = Math.asin(Math.sin(p1) * Math.cos(d) + Math.cos(p1) * Math.sin(d) * Math.cos(t));
+    const l2 = rad(lon) + Math.atan2(Math.sin(t) * Math.sin(d) * Math.cos(p1),
+                                     Math.cos(d) - Math.sin(p1) * Math.sin(p2));
+    return [deg(p2), deg(l2)];
   }
 
   // Nearest area control centre (web/data/acc.js) within maxNm: {name, lat, lon, prefix, nm} or null.
@@ -966,6 +978,41 @@ const App = (() => {
             style: disp.style};
   }
 
+  // ------------------------------------------------------------ smooth movement (dead reckoning)
+  // Settings → Display → Smooth movement (off by default). Between polls each airborne aircraft near
+  // the view flies on along its track at its ground speed; the next poll puts it on the reported
+  // position again. Only the marker moves: trail, details and Overwatch keep the reported position.
+  // shortcut: no blending, so a turning aircraft snaps back on each poll and the trail ends a little
+  // behind the marker; blend towards the new position if that bothers users.
+  const GLIDE_MAX_S = 30, GLIDE_WIDE_MAX_S = 90;  // the wide view gets a snapshot only every minute
+  const GLIDE_MIN_MS = 50, GLIDE_MAX_MS = 1000;  // 20 steps a second at most, one at least
+  let glideFrame = null, glideLast = 0, zooming = false, glideMs = 0, glideMoved = 0;  // last pass, for perf checks
+
+  function glide(t) {
+    glideFrame = requestAnimationFrame(glide);
+    if (zooming) return;  // Leaflet animates the zoom itself
+    // A step about every pixel an airliner (450 kt) moves: each step repaints the markers, which
+    // costs ~50 ms with 2,000 of them in software rendering, so zoomed out steps are rare.
+    const c = map.getCenter(), pxPerS = 450 / 3600 * pxPerNm(c.lat);
+    if (t - glideLast < Math.min(GLIDE_MAX_MS, Math.max(GLIDE_MIN_MS, 1000 / pxPerS))) return;
+    glideLast = t;
+    const t0 = performance.now();
+    glideMoved = 0;
+    const now = Date.now(), near = map.getBounds().pad(0.2), cap = wide ? GLIDE_WIDE_MAX_S : GLIDE_MAX_S;
+    for (const e of store.values()) {
+      const d = e.d, age = now - e.lastSeen;
+      if (!near.contains([d.lat, d.lon])) continue;
+      // stale or not moving: the reported position, never a guess
+      const fly = !d.on_ground && d.gs_kt != null && d.track_deg != null && age <= staleMs();
+      const to = L.latLng(fly ? destination(d.lat, d.lon, d.track_deg, d.gs_kt * Math.min(age / 1000, cap) / 3600)
+                              : [d.lat, d.lon]);
+      // only when it moved a pixel or more: at low zoom most frames move nothing
+      if (map.latLngToLayerPoint(e.marker.getLatLng()).distanceTo(map.latLngToLayerPoint(to)) >= 1)
+        { e.marker.setLatLng(to); glideMoved++; }
+    }
+    glideMs = performance.now() - t0;
+  }
+
   // ------------------------------------------------------------ look: map / radar scope
   const blackScope = () => isRadar() && disp.background === "black";
   const COAST_CREDIT = 'Coastlines: <a href="https://www.naturalearthdata.com/">Natural Earth</a>';
@@ -993,6 +1040,12 @@ const App = (() => {
       e.el.classList.toggle("stale", Date.now() - e.lastSeen > staleMs());
     }
     if (selected) { drawTrail(); drawRoute(); $("alt-legend").hidden = radar; }
+    if (disp.smooth && !glideFrame) glideFrame = requestAnimationFrame(glide);
+    if (!disp.smooth && glideFrame) {  // off: every aircraft back on its reported position
+      cancelAnimationFrame(glideFrame);
+      glideFrame = null;
+      for (const e of store.values()) e.marker.setLatLng([e.d.lat, e.d.lon]);
+    }
     if (owLayer) setOverwatch({});  // recolour the pin
     Scope.redraw();
   }
@@ -1095,14 +1148,6 @@ const App = (() => {
     const ACC_MAX_NM = 800;  // farther than this from the view centre: no rings
     let centre = null;       // {name, lat, lon, nm} of the last draw, for tests and the legend
 
-    function destination(lat, lon, brg, nm) {
-      const d = nm / 3440.065, p1 = rad(lat), t = rad(brg);
-      const p2 = Math.asin(Math.sin(p1) * Math.cos(d) + Math.cos(p1) * Math.sin(d) * Math.cos(t));
-      const l2 = rad(lon) + Math.atan2(Math.sin(t) * Math.sin(d) * Math.cos(p1),
-                                       Math.cos(d) - Math.sin(p1) * Math.sin(p2));
-      return [deg(p2), deg(l2)];
-    }
-
     function bearing(a, b) {
       const p1 = rad(a.lat), p2 = rad(b.lat), dl = rad(b.lon - a.lon);
       return (deg(Math.atan2(Math.sin(dl) * Math.cos(p2),
@@ -1143,14 +1188,14 @@ const App = (() => {
         while (acc.lon + shift - l > 180) l += 360;
         return [px(l), py(lat)];
       };
-      const pxPerNm = 256 * 2 ** z / 21600 / Math.cos(rad(Math.max(-85, Math.min(85, c.lat))));
+      const ppn = pxPerNm(c.lat);
       let step = 1;
-      for (const s of [1, 2, 5, 10, 20, 50, 100, 200, 500]) { step = s; if (s * pxPerNm >= 70) break; }
+      for (const s of [1, 2, 5, 10, 20, 50, 100, 200, 500]) { step = s; if (s * ppn >= 70) break; }
       const corners = [b.getNorthWest(), b.getNorthEast(), b.getSouthWest(), b.getSouthEast()];
       const far = Math.max(...corners.map((k) => distNm(acc, {lat: k.lat, lon: k.lng - shift})));
       const rings = Math.min(60, Math.ceil(far / step));
       const maxNm = rings * step;
-      const near = Math.max(0, acc.nm - Math.hypot(view.x, view.y) / pxPerNm);  // nm to the view
+      const near = Math.max(0, acc.nm - Math.hypot(view.x, view.y) / ppn);  // nm to the view
 
       ctx.lineWidth = 1;
       ctx.strokeStyle = "rgba(120, 220, 150, .22)";
@@ -1234,5 +1279,6 @@ const App = (() => {
   // _debug is for automated tests only (tests/ and manual profiling).
   return {init, update, focus, select, deselect, setError, toast, stats, setHistory, setRoute, setPhoto,
           setStyle, setOverwatch,
-          _debug: () => ({map, store, trailLayer, trailCount, routeLayer, tiles, disp, Scope, squawkInfo, ow, owLayer})};
+          _debug: () => ({map, store, trailLayer, trailCount, routeLayer, tiles, disp, Scope, squawkInfo, ow, owLayer,
+                   glide: {ms: glideMs, moved: glideMoved}})};
 })();

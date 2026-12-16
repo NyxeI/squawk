@@ -580,8 +580,47 @@ if mode == "interaction":
     at(67.4, lambda: js("const t = getSelection().toString(); getSelection().removeAllRanges(); App.deselect(); return t;",
                         lambda t: check("text selected in the details survives the 1 s refresh (copying the hex)",
                                         ctx.get("copied") and t == ctx["copied"], (ctx.get("copied"), t))))
-    at(67.5, lambda: settings_check(720, "desktop"))  # last: it waits for each tab's animation (~1.2 s)
-    END = 70
+
+    # Smooth movement: an aircraft reported 10 s ago at 480 kt, track 090, shows ~1.4 nm further east
+    # with the setting on, and exactly where reported with it off (the default).
+    GLIDE_JS = """const d = App._debug(), m = d.map;
+      const out = {};
+      for (const h of ['f00020', 'f00021']) {
+        const e = d.store.get(h); if (!e) continue;
+        const at = e.marker.getLatLng(), age = (Date.now() - e.lastSeen) / 1000;
+        const px = (ll) => m.latLngToContainerPoint(ll);
+        const nm = e.d.gs_kt * age / 3600, c = Math.cos(e.d.lat * Math.PI / 180);
+        const want = [e.d.lat, e.d.lon + nm / 60 / c];  // due east, close enough over 1.5 nm
+        out[h] = {moved: px([e.d.lat, e.d.lon]).distanceTo(px(at)), err: px(want).distanceTo(px(at)),
+                  north: Math.abs(at.lat - e.d.lat) * 60};
+      }
+      return out;"""
+
+    def glide_inject(hex_, dlat):
+        js(f"""const d = App._debug(), c = d.map.getCenter();
+              const base = [...d.store.values()].find((e) => !e.d.on_ground).d;
+              App.update({{aircraft: [Object.assign({{}}, base, {{hex: '{hex_}', callsign: 'GLIDE', lat: c.lat + {dlat},
+                lon: c.lng, gs_kt: 480, track_deg: 90, on_ground: false, emergency: false, seen_s: 10}})],
+                merge: true}}); return 1;""", lambda _: None)
+
+    def smooth(on):
+        w.settings.smooth = on
+        w._apply_display()
+    at(67.5, lambda: js("App._debug().map.setView([50.04, 8.56], 10); return 1", lambda _: None))
+    at(68.2, lambda: glide_inject("f00020", 0))
+    at(69.3, lambda: js(GLIDE_JS, lambda r: (
+        check("smooth movement off (default): the marker stays on the reported position",
+              not w.settings.smooth and r and r["f00020"]["moved"] < 0.5, r),
+        smooth(True), glide_inject("f00021", 0.05))))
+    at(70.4, lambda: js(GLIDE_JS, lambda r: (
+        check("smooth movement on: markers fly on along their track at their speed (±3 px)",
+              r and all(v["moved"] > 20 and v["err"] < 3 and v["north"] < 0.05 for v in r.values()), r),
+        shot("1g-smooth"), smooth(False))))
+    at(70.9, lambda: js(GLIDE_JS, lambda r: check(
+        "smooth movement off again: markers back on the reported positions",
+        r and all(v["moved"] < 0.5 for v in r.values()), r)))
+    at(71.0, lambda: settings_check(720, "desktop"))  # last: it waits for each tab's animation (~1.2 s)
+    END = 73.5
 
 # ------------------------------------------------------------------ round screen (720×720)
 elif mode == "round":
@@ -808,10 +847,17 @@ elif mode == "outage":
 
 # ------------------------------------------------------------------ perf (2000 aircraft)
 elif mode in ("perf", "perf-radar"):
+    import os
+
+    import squawk.app
+    # Zoom 6 is past 250 nm, so the map shows the world sample; unthinned, that is all 2,000 aircraft.
+    squawk.app.thin_world = lambda aircraft, *_a, **_k: aircraft
     if mode == "perf-radar":  # RADAR_BG=black for the black scope (default: dark map)
-        import os
         w.settings.radar_background = os.environ.get("RADAR_BG", "dark")
         at(1, lambda: w.radar_action.setChecked(True))
+    if os.environ.get("SMOOTH") == "1":  # SMOOTH=1: with smooth movement on
+        w.settings.smooth = True
+        w._apply_display()
     at(1, lambda: None)
     at(3, lambda: js("App._debug().map.setView([50.04, 8.56], 6); return 1", lambda _: None))
     at(12, lambda: state(lambda s: (log("perf state", s), check("~2000 aircraft loaded",
@@ -840,7 +886,18 @@ elif mode in ("perf", "perf-radar"):
             log("scope canvas draw (ms)", ms), check("scope canvas draw < 50 ms", ms < 50, ms))))
     at(23, lambda: js(UPD_JS, lambda r: (log("App.update", r),
                                          check("update of all markers < 200 ms", r["ms"] < 200, r))))
-    END = 25
+    # Frame times with the map left alone at zoom 9, where smooth movement (SMOOTH=1) moves markers
+    at(23.3, lambda: js("App._debug().map.setView([50.04, 8.56], 9); return 1", lambda _: None))
+    at(24.0, lambda: js("""window.__idle = []; let last = performance.now(); const t0 = last;
+                           function f(now) { window.__idle.push(now - last); last = now;
+                                             if (now - t0 < 3000) requestAnimationFrame(f); }
+                           requestAnimationFrame(f); return 1;""", lambda _: None))
+    at(27.5, lambda: js("""const f = window.__idle.slice(1).sort((a, b) => a - b);
+                         return {smooth: App._debug().disp.smooth, glide: App._debug().glide, n: f.length,
+                                 median: f[f.length >> 1],
+                                 p95: f[Math.floor(f.length * .95)], max: f[f.length - 1]};""",
+                      lambda r: log("idle frame times at zoom 9 (ms)", r)))
+    END = 28.5
 
 # ------------------------------------------------------------------ radar look
 elif mode == "radar":

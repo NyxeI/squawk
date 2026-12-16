@@ -203,6 +203,16 @@ class Settings:
         self.q.setValue("display/animations", bool(v))
 
     @property
+    def smooth(self) -> bool:
+        """Move aircraft between polls from their speed and track (dead reckoning). Off by
+        default: it redraws markers up to 20 times a second, too much for a Raspberry Pi."""
+        return self.q.value("display/smooth", False, bool)
+
+    @smooth.setter
+    def smooth(self, v: bool):
+        self.q.setValue("display/smooth", bool(v))
+
+    @property
     def photo_source(self) -> str:
         """Aircraft photos: "off" (default; a lookup names the selected aircraft to the
         provider), "airport-data" or "planespotters"."""
@@ -220,7 +230,7 @@ class Settings:
         """What the page needs: passed to App.init / App.setStyle."""
         return {"style": self.style, "background": self.radar_background,
                 "rings": self.range_rings, "round": self.round_screen, "motion": self.animations,
-                "details": self.details}
+                "details": self.details, "smooth": self.smooth}
 
     # ------------------------------------------------------------ Overwatch
     # Pin + radius: the closest aircraft inside the circle gets tracked. The exact pin stays in

@@ -15,7 +15,7 @@ python -m pytest -q              # 109 tests incl. offscreen smoke test (~8 s)
 # end-to-end UI checks, offscreen, with throwaway settings
 # (modes: interaction | radar | round | outage | perf | perf-radar | security | live SRC |
 # readme = regenerate docs/screenshots, pass that dir instead of $S; perf-radar
-# reads RADAR_BG=dark|black). Isolate the cache too, or tiles
+# reads RADAR_BG=dark|black; perf and perf-radar read SMOOTH=1 for smooth movement). Isolate the cache too, or tiles
 # come from (and go into) the real ~/.cache/Squawk. SQUAWK_PROFILE_DIR isolates settings,
 # web profile and tile cache on Linux and Windows; XDG_* catch the rest on Linux.
 S=$(mktemp -d); QT_QPA_PLATFORM=offscreen QTWEBENGINE_CHROMIUM_FLAGS="--disable-gpu" \
@@ -80,6 +80,8 @@ Dependencies on this machine come from Arch packages: `pyside6`, `qt6-webengine`
   under `display/*`. `display/details` = `bar`/`float` turns the details panel into a bottom
   bar (`body.bar`, `body.bar-float`; a CSS grid laid out like a flight strip; the round screen
   ignores it). `#p-fields` has one `<tbody>` per section, so the bar can set them side by side.
+  `display/smooth` (off by default) runs `glide()`: dead reckoning of the markers only, paced
+  to about one step per pixel an airliner moves (each step repaints every marker).
 - Overwatch: `overwatchStep()` / `setOverwatch()` in `web/app.js` (target choice, lock-on,
   standby), pin via right-click → `Bridge.placeOverwatch` → `overwatch/*` settings →
   `App.setOverwatch`. While on, `area_query()` in `app.py` fetches the blurred pin circle,
