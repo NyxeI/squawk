@@ -30,6 +30,7 @@ are often no receivers. Squawk is not meant for navigation.
 | Search for an aircraft | `Ctrl+F`, type, `Enter` | search box at the top |
 | Radar view on/off | `Ctrl+R` | *Radar view* |
 | Overwatch on/off | `Ctrl+O` | *Overwatch* |
+| Desktop widget on/off | `Ctrl+W` | *Widget* |
 
 You can search by callsign (e.g. `DLH400`), registration (e.g. `D-ABCD`) or ICAO hex, also outside
 the visible part of the map (limited with OpenSky as the data source).
@@ -132,13 +133,14 @@ Once a pin is set, another button appears below the zoom buttons:
 
 ### Desktop widget
 
-The toolbar's *Widget* button shrinks Squawk to a small window in the bottom-right corner of the
+The toolbar's *Widget* button (or `Ctrl+W`) shrinks Squawk to a small window in the bottom-right corner of the
 screen (it needs a pin). It shows the whole watch circle with the pin in the middle, in the same look
 as the app (map or radar view); the map doesn't move or zoom. The aircraft Overwatch tracks is highlighted with its path and route.
 
 - **Move it:** drag it with the mouse.
 - **Menu:** right-click it: *Only on alerts*, *Open full window* (back to the normal window),
   *Quit*.
+- **Back with the keyboard:** click the widget or the headset icon, then press `Ctrl+W`.
 - **Only on alerts** (`Ctrl+M`): the widget waits as a small headset icon at the right edge of the
   screen. It pops up while an aircraft ticked under *Track first* (e.g. military or an emergency)
   is inside the circle, and becomes the icon again 5 s after it has left. Click the icon, then

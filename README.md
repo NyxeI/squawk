@@ -154,11 +154,12 @@ radar view, and right-click a spot to place the Overwatch pin (`Ctrl+O` turns it
   Privacy: the pin is stored only in your settings file. Servers see the same blurred area
   as for normal browsing, and the inner circles and triggers cost no extra requests (they
   only look at aircraft already loaded).
-- **Desktop widget** (the toolbar's *Widget* button, needs an Overwatch pin): Squawk shrinks
+- **Desktop widget** (`Ctrl+W` or the toolbar's *Widget* button, needs an Overwatch pin): Squawk shrinks
   to a small square window in the bottom-right corner that shows the whole watch circle, pin in
   the middle, in the app's look (map, or radar on any of its backgrounds). The view never moves or zooms: the aircraft Overwatch tracks is highlighted with its
   trail and route, nothing else is shown. Drag it with the mouse; right-click for its menu
-  (*Only on alerts*, *Open full window*, *Quit*). Squawk starts the way you left it.
+  (*Only on alerts*, *Open full window*, *Quit*). `Ctrl+W` also goes back to the full window (click
+  the widget first, so it has the keyboard). Squawk starts the way you left it.
   - **Only on alerts** (`Ctrl+M`, or *Settings → Overwatch → Widget shows*): the widget waits as
     a small headset icon at the right edge of the screen and pops up while an aircraft
     matching *Track first* (military, fast jet, supersonic, emergency) is inside the watch

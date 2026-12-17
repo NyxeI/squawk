@@ -84,7 +84,7 @@ Dependencies on this machine come from Arch packages: `pyside6`, `qt6-webengine`
   frameless, on top, Tool, translucent; titles *Squawk widget* / *Squawk icon* for compositor rules).
   `MainWindow.set_widget_mode()` moves the one `QWebEngineView` between the main window and the
   widget (one page, one poller); `_display()["widget"]` → `body.widget`, `setWidget()` /
-  `fitCircle()` in `web/app.js` (fractional zoom, map interaction off, never follows).
+  `fitCircle()` in `web/app.js` (fractional zoom, map interaction off, never follows). Ctrl+W toggles it.
   Passive (`widget/passive`, Ctrl+M): `widget_alerts()` in `app.py` (mirrors `OW_TRIGGERS`) decides
   icon vs widget per poll; `hide_timer` = 5 s. Wayland: position/on-top only via compositor rules.
 - Overwatch: `overwatchStep()` / `setOverwatch()` in `web/app.js` (target choice, lock-on,
