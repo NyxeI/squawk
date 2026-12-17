@@ -282,8 +282,11 @@ class MainWindow(QMainWindow):
         self.ow_action.setToolTip("Watch the circle around the pin and track the closest "
                                   "aircraft in it (Ctrl+O). Right-click the map to place the pin.")
         self.ow_action.toggled.connect(self._on_overwatch_toggled)
-        tb.addAction("Widget", lambda: self.set_widget_mode(True)).setToolTip(
-            "Shrink Squawk to the watch circle in a small window in the screen corner")
+        # On the toolbar only, so Ctrl+W does nothing on the round screen, which offers no widget
+        self.widget_action = tb.addAction("Widget", lambda: self.set_widget_mode(not self.in_widget))
+        self.widget_action.setShortcut(QKeySequence("Ctrl+W"))
+        self.widget_action.setToolTip(
+            "Shrink Squawk to the watch circle in a small window in the screen corner (Ctrl+W)")
         tb.addAction("Settings…", self._open_settings)
         self.passive_action = QAction("Only on alerts", self, checkable=True,
                                       checked=self.settings.widget_passive)
@@ -713,7 +716,7 @@ class MainWindow(QMainWindow):
             if self.widget_win is None:
                 self.widget_win, self.icon_win = WidgetWindow(self.settings), IconWindow(self.settings)
                 for w in (self.widget_win, self.icon_win):
-                    w.addAction(self.passive_action)  # Ctrl+M where the focus is
+                    w.addActions([self.widget_action, self.passive_action])  # Ctrl+W / Ctrl+M where the focus is
                     w.menuRequested.connect(lambda pos, w=w: self._widget_menu(w, pos))
                     w.closed.connect(self._quit)
             self.ow_action.setChecked(True)  # the widget shows the watch circle
@@ -761,7 +764,8 @@ class MainWindow(QMainWindow):
         m.setAttribute(Qt.WA_DeleteOnClose)
         overlay_style(m)
         m.addAction(self.passive_action)
-        m.addAction("Open full window", lambda: self.set_widget_mode(False))
+        m.addAction("Open full window", lambda: self.set_widget_mode(False)).setShortcut(
+            self.widget_action.shortcut())  # only shown: the key itself is widget_action's
         m.addSeparator()
         m.addAction("Quit", self._quit)
         m.popup(pos)

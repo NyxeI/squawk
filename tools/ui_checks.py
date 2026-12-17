@@ -798,16 +798,20 @@ elif mode == "widget":
                                           not w.in_widget and w.isVisible() and not w.settings.widget_on
                                           and s["toast"] and "pin" in s["toast"], s["toast"])))
 
+    def ctrl_w():  # on the page, where the focus is
+        w.webview.window().activateWindow()
+        QTest.keyClick(w.webview.focusProxy(), Qt.Key_W, Qt.ControlModifier)
+
     def widget_on():
         a = next(a for a in w.known.values() if not a.get("on_ground") and not a.get("emergency"))
         w.settings.overwatch_triggers = ["supersonic"]  # no mock aircraft is: nothing pops up by itself
         w._on_overwatch_pinned(a["lat"], a["lon"])
         ctx["template"] = dict(a)
-        w.set_widget_mode(True)
+        ctrl_w()
     at(5, widget_on)
     at(7.5, lambda: wjs(lambda s: (
         ctx.update(view=(s["zoom"], s["centre"])),
-        check("widget: the page moved into the 320 px widget window, the full window is hidden",
+        check("widget: Ctrl+W: the page moved into the 320 px widget window, the full window is hidden",
               w.in_widget and w.widget_win.isVisible() and not w.isVisible() and not w.icon_win.isVisible()
               and w.webview.window() is w.widget_win and s["size"] == [320, 320]
               and w.settings.widget_on and w.settings.overwatch_on, s["size"]),
@@ -860,9 +864,9 @@ elif mode == "widget":
     at(27.5, lambda: w.passive_action.trigger())  # always on again
     at(28, lambda: check("widget: always-on shows the widget again", w.widget_win.isVisible()
                          and not w.icon_win.isVisible() and not w.settings.widget_passive))
-    at(28.5, lambda: w.set_widget_mode(False))
+    at(28.5, ctrl_w)
     at(30, lambda: wjs(lambda s: (
-        check("widget: Open full window restores the full window and the map's controls",
+        check("widget: Ctrl+W again restores the full window and the map's controls",
               w.isVisible() and w.toolbar.isVisible() and w.webview.window() is w
               and not (w.widget_win.isVisible() or w.icon_win.isVisible()) and not w.settings.widget_on
               and not s["widget"] and s["snap"] == 1 and s["drag"] and s["zoom"] == round(s["zoom"])

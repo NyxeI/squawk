@@ -87,7 +87,7 @@ class WidgetWindow(Floating):
 
 class IconWindow(Floating):
     """Passive mode: a headset at the screen edge (ATC theme). Clicking it gives Squawk the
-    focus, so Ctrl+M works."""
+    focus, so Ctrl+M and Ctrl+W work."""
 
     def __init__(self, settings):
         super().__init__("Squawk icon", "icon", settings, 44)
