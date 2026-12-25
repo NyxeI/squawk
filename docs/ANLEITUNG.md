@@ -255,6 +255,10 @@ ausgewähltem Flugzeug zum Tageslimit.
 sed -i 's/^round=false/round=true/' ~/.config/Squawk/Squawk.ini
 ```
 
+Ohne Tastatur am Pi: von einem anderen Computer mit `ssh name@raspberrypi.local` anmelden
+(`name` = dein Benutzername, `raspberrypi` = Hostname des Pi; SSH muss auf dem Pi aktiviert sein),
+den Befehl oben eingeben, dann mit `sudo reboot` neu starten.
+
 ## Raspberry Pi
 
 Für die folgenden Schritte brauchst du eine Tastatur und ein Terminal. Läuft Squawk im Vollbild ohne

@@ -153,6 +153,9 @@ movement (as a setting, off by default; branch `smooth-movement`, see below). On
   (x = 671, y = 21) is outside the circle, so there is no way back by touch. The manual warns and
   gives the INI fix (`round=true`). Since 2026-12-16 it asks first (review fixes).
 - The Settings tabs didn't scroll by dragging the content; fixed 2026-12-16 (`QScroller`).
+- 2026-12-25: troubleshooting also gives the SSH way back to round screen mode (`ssh name@raspberrypi.local`,
+  the same `sed`, `sudo reboot`). The German PDF (`~/Dokumente/Squawk-Bedienungsanleitung.pdf`, not in the
+  repo) is printed from `ANLEITUNG.md` with QtWebEngine `printToPdf`; the script lived in the scratchpad.
 
 ## Details panel as a bottom bar (2026-12-09, released in v0.8.0)
 

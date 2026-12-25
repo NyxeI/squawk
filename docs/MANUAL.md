@@ -251,6 +251,10 @@ selected aircraft towards its daily limit.
 sed -i 's/^round=false/round=true/' ~/.config/Squawk/Squawk.ini
 ```
 
+Without a keyboard on the Pi: log in from another computer with `ssh name@raspberrypi.local`
+(`name` = your user name, `raspberrypi` = the Pi's host name; SSH must be enabled on the Pi),
+enter the command above, then restart with `sudo reboot`.
+
 ## Raspberry Pi
 
 For the following steps you need a keyboard and a terminal. If Squawk runs full screen without a
